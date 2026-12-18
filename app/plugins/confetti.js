@@ -9,7 +9,7 @@ Sungfluence.plugin({
   id: 'confetti',
   name: 'Confetti',
   icon: 'a*b',
-  version: '2.0.0',
+  version: '2.1.0',
   author: 'SungFluence',
   description: 'Packed letters: large in calm areas, small in the details, turned along the picture.',
   inkDriven: true,
@@ -81,24 +81,29 @@ Sungfluence.plugin({
       return a;
     };
 
-    // 2. occupancy grid: a placed letter claims a round spot, so letters do not pile up
+    // 2. occupancy grid: a placed letter claims the shape it covers, an oval as wide and as tall as the letter,
+    // turned with it. A narrow I claims a narrow spot, and a round letter (O, D, Q...) claims only its ring, so
+    // small letters can sit inside it. Before 2.1 every letter claimed a circle, which left wide gaps around I and
+    // a large empty hole in every big O.
     const cell = Math.max(1, minS * 0.5), cw = Math.ceil(W / cell), ch = Math.ceil(H / cell);
     const used = new Uint8Array(cw * ch);
-    const free = (x, y, rad) => {
-      const c0 = Math.floor((x - rad) / cell), c1 = Math.floor((x + rad) / cell), r0 = Math.floor((y - rad) / cell), r1c = Math.floor((y + rad) / cell);
+    // shape: { rx, ry, a (angle), hole (0..1, the open middle of a round letter) }
+    const cover = (x, y, sh, fn) => {
+      const R = Math.max(sh.rx, sh.ry), ca = Math.cos(sh.a), sa = Math.sin(sh.a);
+      const c0 = Math.floor((x - R) / cell), c1 = Math.floor((x + R) / cell), r0 = Math.floor((y - R) / cell), r1c = Math.floor((y + R) / cell);
       for (let r = Math.max(0, r0); r <= Math.min(ch - 1, r1c); r++) for (let c = Math.max(0, c0); c <= Math.min(cw - 1, c1); c++) {
-        const cx = (c + 0.5) * cell - x, cy = (r + 0.5) * cell - y;
-        if (cx * cx + cy * cy <= rad * rad && used[r * cw + c]) return false;
+        const dx = (c + 0.5) * cell - x, dy = (r + 0.5) * cell - y;
+        const u = (dx * ca + dy * sa) / sh.rx, v = (-dx * sa + dy * ca) / sh.ry, d = u * u + v * v;
+        if (d <= 1 && d >= sh.hole * sh.hole) { if (fn(r * cw + c)) return true; }
       }
-      return true;
+      return false;
     };
-    const claim = (x, y, rad) => {
-      const c0 = Math.floor((x - rad) / cell), c1 = Math.floor((x + rad) / cell), r0 = Math.floor((y - rad) / cell), r1c = Math.floor((y + rad) / cell);
-      for (let r = Math.max(0, r0); r <= Math.min(ch - 1, r1c); r++) for (let c = Math.max(0, c0); c <= Math.min(cw - 1, c1); c++) {
-        const cx = (c + 0.5) * cell - x, cy = (r + 0.5) * cell - y;
-        if (cx * cx + cy * cy <= rad * rad) used[r * cw + c] = 1;
-      }
-    };
+    const free = (x, y, sh) => !cover(x, y, sh, (i) => used[i] === 1);
+    const claim = (x, y, sh) => { cover(x, y, sh, (i) => { used[i] = 1; return false; }); };
+    // letters with a large open middle, and how much of it stays free (as a share of the oval)
+    const ROUND = { O: 0.62, o: 0.55, Q: 0.6, D: 0.5, '0': 0.55, C: 0.5, c: 0.42, G: 0.48, U: 0.42, u: 0.35, '@': 0.55, e: 0.35, a: 0.3, d: 0.35, b: 0.35, p: 0.35, q: 0.35, g: 0.3, V: 0.3, A: 0.25, '8': 0.3, '6': 0.3, '9': 0.3 };
+    const widthCache = new Map();
+    const glyphW = (ch1, size, weight) => { const k = ch1 + '|' + weight; if (!widthCache.has(k)) widthCache.set(k, api.measure(ch1, 100, weight) / 100); return widthCache.get(k) * size; };
 
     // 3. sizes from large to small. A size is allowed where the detail is low enough for it.
     const levels = Math.max(2, Math.min(9, Math.round(Math.log(maxS / minS) / Math.log(1.45)) + 1));
@@ -124,19 +129,24 @@ Sungfluence.plugin({
           const d = det[gi(px, py)];
           const fit = maxS * Math.pow(minS / maxS, Math.min(1, Math.pow(d, 1.3) * dw * 1.8));
           if (s > fit * 1.2 && !last) continue;
-          // dark areas pack tighter, so they read darker
-          const rad = s * 0.5 * keep * (1 - 0.35 * ink);
-          if (!free(px, py, rad)) continue;
+          // the letter, its size, weight and angle first, so the spot it claims has its own shape
           const c = nextLetter();
           if (!c) continue;
-          claim(px, py, rad);
           let angle = 0;
           if (p.turn === 'flow') angle = flowAt(px, py);
           else if (p.turn === 'random') angle = (R() - 0.5) * Math.PI * 1.4;
           angle += (R() - 0.5) * Math.PI * (p.spin ?? 0.3);
           // letters a little smaller in light areas, so tones still read
           // sizes in half pixels: the canvas draws a few dozen sizes much faster than thousands
-          api.addText(c, px, py, { size: Math.max(0.5, Math.round(s * (0.75 + 0.25 * ink) * 2) / 2), angle, weight: p.weightMod === false ? undefined : Math.round((400 + 500 * ink) / 100) * 100 });
+          const size = Math.max(0.5, Math.round(s * (0.75 + 0.25 * ink) * 2) / 2);
+          const weight = p.weightMod === false ? undefined : Math.round((400 + 500 * ink) / 100) * 100;
+          // dark areas pack tighter, so they read darker
+          const tight = keep * (1 - 0.35 * ink);
+          const up = p.upper || c === c.toUpperCase();
+          const sh = { rx: Math.max(size * 0.18, glyphW(c, size, weight || 400) * 0.55) * tight + cell * 0.25, ry: size * (up ? 0.42 : 0.34) * tight + cell * 0.25, a: angle, hole: ROUND[c] || 0 };
+          if (!free(px, py, sh)) continue;
+          claim(px, py, sh);
+          api.addText(c, px, py, { size, angle, weight });
         }
       }
     }

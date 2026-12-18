@@ -59,6 +59,9 @@ const ratio = (a, b) => { const x = Y(a), y = Y(b); return (Math.max(x, y) + 0.0
   // ---- Auto and set by hand, in the panel ----
   await step('printed on');
   await A(() => { const S = window.__sungfluence; S.ui.tab = 'output'; S.buildPanel(); });
+  // Printed on waits in a fold under the swatches; it opens with a click on its summary
+  check(await A(() => !document.getElementById('paperMore').open), 'Printed on and the color code start folded under the swatches');
+  await p.click('#paperMore > summary');
   const ui1 = await A(() => ({ btns: [...document.querySelectorAll('#printedOn button')].map((q) => q.textContent), on: document.querySelector('#printedOn [aria-pressed="true"]').textContent, note: document.getElementById('printedOnNote').textContent }));
   check(ui1.btns.join() === 'Auto,Light,Gray,Dark' && ui1.on === 'Auto', 'the Background section offers Printed on: Auto, Light, Gray, Dark, starting on Auto', ui1.btns.join());
   check(/^Auto: your paper \(White\) reads as light/.test(ui1.note), 'it says what Auto found', ui1.note);
@@ -198,8 +201,8 @@ const ratio = (a, b) => { const x = Y(a), y = Y(b); return (Math.max(x, y) + 0.0
   check(/assumes the picture is printed on light paper/.test(notes.title), 'its tooltip says what SungFluence assumes', notes.title);
   await A(() => { const S = window.__sungfluence; S.ui.tab = 'photo'; S.buildPanel(); });
   await p.click('#paperChip'); await p.waitForTimeout(300);
-  const opened = await A(() => ({ tab: window.__sungfluence.ui.tab, sec: !!document.getElementById('sec-paper'), seg: !!document.querySelector('#sec-paper #printedOn') }));
-  check(opened.tab === 'text' && opened.sec && opened.seg, 'clicking the note opens the Background section with Printed on', JSON.stringify(opened));
+  const opened = await A(() => ({ tab: window.__sungfluence.ui.tab, sec: !!document.getElementById('sec-paper'), seg: !!document.querySelector('#sec-paper #printedOn'), open: !!(document.getElementById('paperMore') || {}).open }));
+  check(opened.tab === 'text' && opened.sec && opened.seg && opened.open, 'clicking the note opens the Background section with Printed on, its fold open', JSON.stringify(opened));
   // the clear background is a swatch in that same row; with it on, the note lands on it
   await p.click('#sec-paper #sw-clear'); await wait(p);
   await A(() => { const S = window.__sungfluence; S.ui.tab = 'photo'; S.buildPanel(); });
@@ -353,9 +356,9 @@ const ratio = (a, b) => { const x = Y(a), y = Y(b); return (Math.max(x, y) + 0.0
   await step('switching');
   // a Halftone, so Tone below has letters of every strength
   await A(() => window.__sungfluence.applyTextArt('halftone')); await wait(p);
-  await A(() => { window.__sungfluence.ui.tab = 'output'; window.__sungfluence.buildPanel(); });
+  await A(() => { window.__sungfluence.ui.tab = 'output'; window.__sungfluence.ui.open.paperMore = true; window.__sungfluence.buildPanel(); });
   for (const v of ['dark', 'gray', 'light', 'auto']) { await p.click('#printedOn button[data-v="' + v + '"]'); await wait(p); }
-  for (const i of [3, 0]) { await p.click('#sec-paper .swatches .sw >> nth=' + i); await wait(p); }
+  for (const n of ['Warm black', 'White']) { await p.click('#sec-paper .swatches button[aria-label="' + n + ' paper"]'); await wait(p); }
   // Tone on black paper: the faint letters stop where they still reach the fitted contrast, and white paper is as before
   await step('tone');
   const toneOn = async (paper) => { await A((paper) => { const S = window.__sungfluence; Object.assign(S.curLayer(), { color: 'tone', inkColor: '#1d2433', colorFit: 'gentle' }); S.doc.out.paper = paper; S.doc.out.printedOn = 'auto'; S.scheduleText(0); }, paper); await wait(p);

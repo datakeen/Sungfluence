@@ -274,6 +274,41 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   const ga3 = await A(() => window.__sungfluence.findPath(9801).fill.angle);
   check(same(ga1, 180) && same(ga2, 0) && same(ga3, 0), 'Rotate right, Flip the Vector layer and Flip the picture turn the gradient with the shapes', [ga1, ga2, ga3].join(', '));
 
+  // ---- the color rows of a gradient fill: one for every stop, and a change keeps the other stops ----
+  const gradShape = async (fill) => {
+    await clearLines();
+    await A((fill) => {
+      const S = window.__sungfluence, [iw, ih] = S.imgSize, n = (x, y) => ({ x, y, ix: 0, iy: 0, ox: 0, oy: 0 });
+      S.doc.lines.paths.push({ id: 9901, closed: true, width: 4, text: '', fillOnly: true, fill, nodes: [n(iw * 0.3, ih * 0.3), n(iw * 0.6, ih * 0.3), n(iw * 0.6, ih * 0.7), n(iw * 0.3, ih * 0.7)] });
+      S.setPathSel([9901]); S.ui.tab = 'lines'; S.setTool('select'); S.linesChanged(); S.buildPanel(); S.commitHistory();
+    }, fill);
+    await wait(p);
+    return A(() => [...document.querySelectorAll('#panel .swatches .val')].map((e) => e.textContent).filter((t) => /^(From|Middle|To|Stop \d+)$/.test(t)).join(','));
+  };
+  const stopColors = () => A(() => window.__sungfluence.findPath(9901).fill.stops.map((s) => s[1]).join(','));
+  // a click on a swatch, then the time for the change to become its own undo step
+  const pickStop = async (label, color) => { await p.locator('#panel button[aria-label="' + label + ' ' + color + '"]').click(); await p.waitForTimeout(700); };
+  const emberRows = await gradShape({ type: 'linear', angle: 90, stops: [[0, '#6f3b1f'], [0.55, '#c8553d'], [1, '#e8a33d']] });
+  check(emberRows === 'From,Middle,To', 'Ember, with three stops, has a From, a Middle and a To color row', emberRows);
+  // the swatches of the rows line up in columns, whatever the width of the names
+  const cols = await A(() => [...document.querySelectorAll('#panel .swatches')].filter((r) => /^(From|Middle|To)$/.test((r.querySelector('.val') || {}).textContent)).map((r) => [...r.querySelectorAll('.sw, input[type=color]')].map((e) => Math.round(e.getBoundingClientRect().left)).join(' ')));
+  check(cols.length === 3 && cols.every((c) => c === cols[0]), 'the color rows of the gradient line up in columns', cols.join(' / '));
+  await pickStop('From', '#0a84ff'); await pickStop('To', '#34c759');
+  check(await stopColors() === '#0a84ff,#c8553d,#34c759', 'setting From, then To, keeps the From color', await stopColors());
+  await pickStop('Middle', '#ffffff');
+  check(await stopColors() === '#0a84ff,#ffffff,#34c759', 'the Middle color can be changed, and From and To stay', await stopColors());
+  await A(() => window.__sungfluence.undo()); await wait(p);
+  check(await stopColors() === '#0a84ff,#c8553d,#34c759', 'undo takes back only the last color change', await stopColors());
+  await p.locator('#panel input[aria-label="Custom to color"]').fill('#123456'); await p.waitForTimeout(700);
+  check(await stopColors() === '#0a84ff,#c8553d,#123456', 'a custom color for To keeps the other stops too', await stopColors());
+  const radRows = await gradShape({ type: 'radial', cx: 0, cy: 0, r: 1, stops: [[0, '#ffd166'], [1, '#c8553d']] });
+  check(radRows === 'From,To', 'a radial gradient with two stops has a From and a To row', radRows);
+  await pickStop('From', '#0a84ff'); await pickStop('To', '#34c759');
+  check(await stopColors() === '#0a84ff,#34c759', 'on a radial gradient, setting From, then To, keeps both', await stopColors());
+  await p.locator('#panel button', { hasText: 'Swap' }).click(); await p.waitForTimeout(700);
+  check(await stopColors() === '#34c759,#0a84ff', 'Swap after the color changes swaps the new colors', await stopColors());
+  await clearLines();
+
   check(!errs.length, 'no page errors', errs.join(' | '));
   await b.close();
   console.log(fails ? fails + ' check(s) failed' : 'all vector checks passed');

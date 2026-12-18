@@ -37,7 +37,7 @@ const INKS = ['#111111', '#ffffff', '#f2efe6', '#14213d', '#c8553d', '#e8a33d'];
 const FLAGSHIP_PAPER = '#15120f';
 /* the flagship style: first in every list of styles, and the first look of Apply text art */
 const FLAGSHIP_STYLE = 'cloud';
-const PAPERS = [['#ffffff', 'White'], ['#f3efe6', 'Cream'], ['#e9e4d8', 'Stone'], [FLAGSHIP_PAPER, 'Warm black'], ['#0b1626', 'Navy'], ['#07110b', 'Terminal']];
+const PAPERS = [['#ffffff', 'White'], ['#f5f1e8', 'Off-white'], ['#f3efe6', 'Cream'], ['#e9e4d8', 'Stone'], [FLAGSHIP_PAPER, 'Warm black'], ['#2b2b2b', 'Dark coal'], ['#0b1626', 'Navy'], ['#07110b', 'Terminal']];
 const SHIRTS = [['#f6f6f4', 'White'], ['#1b1b1d', 'Black'], ['#8f9096', 'Heather gray'], ['#1f2a44', 'Navy'], ['#5a1f2b', 'Maroon'], ['#d8c7a6', 'Sand']];
 /* Print sizes in millimetres, short side first. A third value of 0 means no page margin (prints that fill the area). */
 const PRINT_GROUPS = [
@@ -74,7 +74,7 @@ const TX = (key, label, extra) => Object.assign({ key, label, type: 'text' }, ex
 const TA = (key, label, extra) => Object.assign({ key, label, type: 'textarea' }, extra || {});
 /* Sliders measured in artboard pixels also get a box to type an exact value, because the top of the
    slider is a comfortable value, not a limit. The box goes five times higher. */
-const PX_CTL = ['size', 'spacing', 'maxSize', 'minSize', 'shapeOutline'];
+const PX_CTL = ['size', 'spacing', 'maxSize', 'minSize', 'shapeOutline', 'wordLine'];
 /* Those sizes in the style defaults and the recipes are set for an artboard this wide. A new layer keeps
    that width in pxW, and its sizes grow and shrink with the artboard, so it looks the same at any width.
    A size set by hand stays as it is (pxW becomes null), and so do layers from older projects. */
@@ -98,20 +98,27 @@ const MODES = {
     name: 'Word cloud', about: 'Your words packed inside a shape, biggest first, so the outline of the shape still reads. The signature style of SungFluence.',
     glyph: '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M4 13c-2 0-3-1.4-3-3s1.4-3 3-3c.3-2.3 2.2-4 4.5-4 2 0 3.7 1.3 4.3 3 .4-.2.8-.3 1.2-.3 1.7 0 3 1.3 3 3h.5c2 0 3.5 1.5 3.5 3.3S19.5 15 17.5 15H4z" fill="none" stroke="currentColor" stroke-width="1.3"/><text x="6" y="12.6" font-size="5.5" font-weight="700" fill="currentColor">word</text></svg>',
     defaults: { words: WORDS, maskSource: 'image', maskText: 'LOVE', threshold: 0.45, maskInvert: false, maskSmooth: 6, minPiece: 0.003, edgePiece: 0, margin: 0, maxSize: 110, minSize: 10, step: 0.85, cell: 3, cloudGrid: 300, gap: 1, density: 1, spill: 0,
-      rotSet: [0], rotAngle: 0, rotTilt: 0, gradient: 'center', gradientAmount: 0.8, shapeOutline: 0, shapeColor: '#111113', shapeTidy: true, skipFiller: false,
+      rotSet: [0], rotAngle: 0, rotTilt: 0, gradient: 'center', gradientAmount: 0.8, gradientMix: 0.5, wordLine: 0, wordLineFrom: 'word', wordLineColor: null, shapeOutline: 0, shapeColor: '#111113', shapeTidy: true, skipFiller: false,
       font: 'sans', weight: 700, upper: false, color: 'image', saturation: 1.25 },
     controls: [TA('words', 'Words', { hint: WORDS_HINT }),
-      S('maskSource', 'Shape', [['image', 'Photo'], ['detail', 'Detailed parts of the photo'], ['cutout', 'Cutout'], ['text', 'Word'], ['heart', 'Heart'], ['circle', 'Circle'], ['star', 'Star'], ['vector', 'Vector shapes']]),
+      // the shapes most people pick show as buttons; the rest wait in the More list at the end of the row
+      S('maskSource', 'Shape', [['image', 'Photo'], ['auto', 'Subject'], ['text', 'Word'], ['heart', 'Heart']],
+        { more: [['detail', 'Detailed parts of the photo'], ['cutout', 'Cutout'], ['circle', 'Circle'], ['star', 'Star'], ['vector', 'Vector shapes']] }),
       TA('maskText', 'Shape word or words. Press Enter for a new line.', { show: (L) => L.maskSource === 'text', rows: 2 }),
       R('threshold', 'Photo threshold', 0.05, 0.95, 0.01, { show: (L) => L.maskSource === 'image' || L.maskSource === 'detail' }),
       T('maskInvert', 'Swap the shape and the space around it', { show: (L) => L.maskSource === 'image' || L.maskSource === 'detail' }),
       R('maxSize', 'Largest word', 20, 300, 1), R('minSize', 'Smallest word', 3, 40, 1),
       { key: 'rotSet', label: 'Turn each word', type: 'angles', options: [-90, -45, 0, 45, 90, 180] },
       R('rotAngle', 'Overall turn', -180, 180, 1), R('rotTilt', 'Tilt at random', 0, 90, 1),
-      SEL('gradient', 'Bigger words', [['none', 'Everywhere the same'], ['center', 'Toward the middle'], ['edge', 'Toward the edge'], ['dark', 'On the dark parts'], ['light', 'On the light parts']]),
+      SEL('gradient', 'Bigger words', [['none', 'Everywhere the same'], ['center', 'Toward the middle'], ['edge', 'Toward the edge'], ['dark', 'On the dark parts'], ['light', 'On the light parts'], ['mix', 'Toward the middle and the strong tones']]),
+      R('gradientMix', 'Share of the shape', 0, 1, 0.05, { show: (L) => L.gradient === 'mix' }),
+      { type: 'note', text: 'At 0 the sizes follow the strong tones of the photo. At 1 they follow the middle of the shape.', show: (L) => L.gradient === 'mix' },
       R('gradientAmount', 'How strongly', 0, 1, 0.05, { show: (L) => L.gradient !== 'none' }),
       COL(['image', 'ink', 'tone', 'duotone', 'palette']), FONT],
-    more: [{ type: 'note', text: 'Silhouette' },
+    more: [R('wordLine', 'Outline around each word', 0, 8, 0.5),
+      S('wordLineFrom', 'Outline color', [['word', 'From each word'], ['color', 'One color']], { show: (L) => L.wordLine > 0 }),
+      { key: 'wordLineColor', label: 'Word outline', type: 'ink', show: (L) => L.wordLine > 0 && L.wordLineFrom === 'color' },
+      { type: 'note', text: 'Silhouette' },
       R('shapeOutline', 'Shape outline', 0, 24, 1),
       { key: 'shapeColor', label: 'Outline color', type: 'ink', show: (L) => L.shapeOutline > 0 },
       { type: 'note', live: (L) => { const R = L.shapeOutline > 0 && outOf(L); return R && R.stats && R.stats.outlineOff ? 'This shape read from the photo is too ragged for a clean outline, so it is left off. Smooth the shape more, or pick another shape.' : ''; } },
@@ -202,12 +209,13 @@ const MODES = {
 };
 const COMMON_DEFAULTS = {
   contrast: 1, brightness: 0, gamma: 1, saturation: 1, invert: false, autoLevels: true, region: 'all', regionT: 0.5, regionShape: 'text', regionText: 'LOVE',
-  opacity: 1, seed: 7, hidden: false, inkColor: null, inkColor2: '#d9732e',
+  // inkColor2 is the second ink of Duotone (Highlights). Left at null, it follows the paper, as inkColor does (duoInks)
+  opacity: 1, seed: 7, hidden: false, inkColor: null, inkColor2: null,
   focus: 'none', focusDir: 'out', focusAffect: 'both', fx: 0.5, fy: 0.5, fr: 0.8, fs: 0.7, fa: 0, fe: 1,
   effect: 'none', effectColor: '#e4572e', shadowFrom: 'paper', shadowColor: '#1b1b1b', shadowAlpha: 0.45, risoTone: true, jitter: 0, limitColors: 0, inkSwap: null,
   alpha: 1, alphaTone: 0, colorAvg: true, colorFit: 'gentle', italic: false,
-  palette: 'Ink and gold', paletteColors: null, paletteFlip: false, paletteSteps: false,
-  turn: 'none', turnSet: [0], turnAngle: 0, turnTilt: 0, turnSplit: false, emph: true, mirror: 'none', textScale: 1,
+  palette: 'Ink and gold', paletteColors: null, paletteFlip: false, paletteSteps: false, colorRun: 'tone',
+  turnPieces: 'none', turnSet: [0], turnAngle: 0, turnTilt: 0, turnSplit: false, turnUnit: 'style', emph: true, mirror: 'none', textScale: 1,
   letterFill: 'ink', fillShow: 1, fillSoft: 0.012, fillSheet: null, fillCutSoft: false, fillPop: 0.3, fillSheetSee: 0.85
 };
 /* One control for every style: makes all the letters of the layer bigger or smaller, evenly */
@@ -236,15 +244,22 @@ const LEGACY_COMMON = { colorFit: 'off', pxW: null, focusAffect: 'density', fr: 
 const legacyFor = (mode) => Object.assign({}, LEGACY_COMMON, LEGACY_DEFAULTS[mode] || {});
 /* Colors that fit the paper: one setting for every style and plugin */
 const FIT_CTL = S('colorFit', 'Fit colors to the paper', [['off', 'Off'], ['gentle', 'Gentle'], ['strong', 'Strong']]);
-/* the shared Turn is on for 'each' and 'flow'. Spiral keeps its own direction under the same key (auto, cw, ccw), which is not a turn */
-const turnOn = (L) => L.turn === 'each' || L.turn === 'flow';
+/* Where the colors of a palette or of Duotone run: across the tones, or across the page */
+const COLOR_RUN_CTL = SEL('colorRun', 'Colors run', [['tone', 'Across the tones'], ['x', 'Left to right'], ['y', 'Top to bottom'], ['radial', 'From the middle out']], { idp: 'cr-' });
+const RUN_ENDS = { x: ['Left', 'Right'], y: ['Top', 'Bottom'], radial: ['Middle', 'Edges'] };
+/* The shared Turn is on for 'each' and 'flow'. Its settings have keys of their own (turnPieces, turnSet, turnAngle,
+   turnTilt, turnUnit), so a style or a plugin can use turn for a setting of its own, as Spiral (Direction) and
+   Confetti (Letters turn) do. Projects from 3.4 kept Turn the pieces under turn; newLayer moves it (liftOldTurn). */
+const turnOn = (L) => L.turnPieces === 'each' || L.turnPieces === 'flow';
 const TURN_CTL = [
-  S('turn', 'Turn the pieces', [['none', 'Not at all'], ['each', 'Each one'], ['flow', 'Along the picture']]),
-  { key: 'turnSet', label: 'Angles', type: 'angles', options: [-90, -45, 0, 45, 90, 180], show: (L) => L.turn === 'each' },
+  S('turnPieces', 'Turn the pieces', [['none', 'Not at all'], ['each', 'Each one'], ['flow', 'Along the picture']]),
+  { key: 'turnSet', label: 'Angles', type: 'angles', options: [-90, -45, 0, 45, 90, 180], show: (L) => L.turnPieces === 'each' },
   R('turnAngle', 'Overall turn', -180, 180, 1, { show: turnOn }),
   R('turnTilt', 'Tilt at random', 0, 90, 1, { show: turnOn }),
-  T('turnSplit', 'Break lines and words into single letters first', { show: turnOn }),
-  { type: 'note', text: 'Each piece turns where it stands.', more: 'The picture keeps its shape. Whether a piece is a letter, a word or a whole line depends on the style. Urdu and Arabic words are never broken into letters, because their letters join.', show: turnOn }
+  S('turnUnit', 'What turns', [['style', 'Pieces'], ['letter', 'Letters'], ['word', 'Words'], ['line', 'Lines']], {
+    show: turnOn,
+    tips: { style: 'The pieces as the style sets them: letters in some styles, words or whole rows in others', letter: 'Every letter turns on its own', word: 'Every word turns as one piece about its middle', line: 'Every line takes one angle, and its letters lean that way where they stand' } }),
+  { type: 'note', text: 'Each piece turns where it stands. Drag the round handle on the picture to set the overall turn.', more: 'The picture keeps its shape. A word turns only where it has room, so it does not run into its neighbors. A line keeps its letters in place, all leaning the same way. Urdu and Arabic words are never broken into letters, because their letters join.', show: turnOn }
 ];
 /* Letter fill: the letters as a window onto the photo. The fill is laid on when the letters are drawn,
    so it works the same in every style, plugins too, and the layout of the letters does not change. */
@@ -304,11 +319,12 @@ const LETTER_CTL = {
   italic: T('italic', 'Italic'),
   upper: T('upper', 'Capitals')
 };
+const WEIGHT_ONE = Object.assign({}, LETTER_CTL.weight, { show: (o) => !o.weightMod });
+const WEIGHT_NOTE = { type: 'note', text: 'Weight follows the tone now. To set one weight, turn off Weight follows tone.', show: (o) => !!o.weightMod };
 function letterControls(L, M) {
   const keys = LETTER_KEYS[L.mode] || (M && M.plugin ? ['weight', 'italic', 'upper'].filter((k) => k === 'italic' || k in M.defaults) : []);
   // while the weight follows the tone, one weight would do nothing, so the note takes the slider's place
-  const list = keys.map((k) => k === 'weight' && L.weightMod ? { type: 'note', text: 'Weight follows the tone now. To set one weight, turn off Weight follows tone.' } : LETTER_CTL[k]);
-  return list;
+  return keys.flatMap((k) => k === 'weight' ? [WEIGHT_ONE, WEIGHT_NOTE] : [LETTER_CTL[k]]);
 }
 /* Marks: **bold** and the like, typed in the text. The switch and a "?" for this note sit under the text box. */
 const MARKS_CTL = T('emph', 'Marks change the words', { rebuild: () => buildPanel() });
@@ -338,21 +354,31 @@ const GROUP_KEYS = {
   tone: ['localContrast', 'paperKnee', 'toneGamma'],
   // Word cloud: its turning sits under Shape, Turn the text; the size gradient under More Word cloud settings
   turn: ['rotSet', 'rotAngle', 'rotTilt'],
-  styleMore: ['gradient', 'gradientAmount']
+  styleMore: ['gradient', 'gradientMix', 'gradientAmount']
 };
 /* Every shared setting outside the groups, for saved recipes and the AI helper. Shuffle sets the seed. */
 const COMMON_MORE = [MARKS_CTL].concat(TONE_SHARED_CTL, DRAW_ON_CTL, [R('opacity', 'Layer opacity', 0, 1, 0.05), R('seed', 'Variation', 1, 99, 1)]);
-/* crop: null for the whole photo, or {x, y, w, h} as fractions of the image. ratio locks the crop box shape. */
-const PHOTO_DEFAULTS = { crop: null, ratio: 'free', gray: false, invert: false, brightness: 0, contrast: 1, saturation: 1, temperature: 0, tint: 0, sharpen: 0, smooth: 0, feather: 1,
+/* crop: null for the whole photo, or {x, y, w, h} as fractions of the image. ratio locks the crop box shape.
+   exactSize: [w, h], the size in pixels typed for the whole picture (Canvas size, the Artboard tool, a new
+   artboard). The picture inside is kept smaller, at up to 3000 px, and its rounded size can be a pixel off that
+   shape; the artboard takes its exact shape from exactSize. null: the picture's own size. */
+const PHOTO_DEFAULTS = { crop: null, ratio: 'free', exactSize: null, gray: false, invert: false, brightness: 0, contrast: 1, saturation: 1, temperature: 0, tint: 0, sharpen: 0, smooth: 0, feather: 1,
   gamma: 1, levelLo: 0, levelHi: 1, clarity: 0,
   hue: 0, shadows: 0, highlights: 0, sepia: 0, vignette: 0, grain: 0, posterize: 0, threshold: 0, pixelate: 0,
   bulge: 0, twirl: 0, warpX: 0.5, warpY: 0.5, warpR: 0.5,
-  silhouette: 0, silInvert: false, silThreshold: 0, silFill: true };
+  silhouette: 0, silInvert: false, silThreshold: 0, silFill: true, silPick: null };
 const LAYER_DEFAULTS = { visible: true, opacity: 1, blend: 'normal' };
 const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'],
   ['color-dodge', 'Color dodge'], ['color-burn', 'Color burn'], ['hard-light', 'Hard light'], ['soft-light', 'Soft light'], ['difference', 'Difference'],
   ['exclusion', 'Exclusion'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['color', 'Color'], ['luminosity', 'Luminosity']];
-const LAYER_NAMES = { text: 'Text art', lines: 'Vector', photo: 'Photo' };
+/* The kinds of layer in the stack. tab: the panel that edits it. icon: markup for the stack row (built when
+   asked, since the icon set loads later). Default names come from here. */
+const LAYER_KINDS = {
+  photo: { name: 'Photo', tab: 'photo', icon: () => SVGI('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/>') },
+  lines: { name: 'Vector', tab: 'lines', icon: () => SVGI(ICON.pen) },
+  text: { name: 'Text art', tab: 'text', icon: () => '<b style="font-family:Oswald,sans-serif;font-size:13px">A</b>' }
+};
+const LAYER_NAMES = Object.fromEntries(['text', 'lines', 'photo'].map((k) => [k, LAYER_KINDS[k].name]));
 const CROP_RATIOS = [['free', 'Free'], ['original', 'Original'], ['1:1', '1:1'], ['4:5', '4:5'], ['3:2', '3:2'], ['2:3', '2:3'], ['16:9', '16:9'], ['9:16', '9:16']];
 
 /* new artboards. Sizes are in the unit shown; dpi turns inches and millimeters into pixels. */
@@ -366,7 +392,7 @@ const UNITS = [['px', 'Pixels'], ['in', 'Inches'], ['mm', 'mm'], ['cm', 'cm'], [
 
 /* preferences belong to this computer, not to a project */
 const PREF_KEY = 'sungfluence-prefs-v1';
-const PREF_DEFAULTS = { zoomSpeed: 1, zoomSmooth: true, zoomDuration: 160, wheel: 'scroll', zoomAnchor: 'cursor', zoomStep: 1.25, zoomMax: 16, zoomInvert: false, dblClick: 'toggle', pixelated: true, zoomHud: true, theme: 'system', motion: 'full', reveal: 'fly', autoPhoto: true, transpShow: 'checker' };
+const PREF_DEFAULTS = { zoomSpeed: 1, zoomSmooth: true, zoomDuration: 160, wheel: 'scroll', zoomAnchor: 'cursor', zoomStep: 1.25, zoomMax: 16, zoomInvert: false, dblClick: 'toggle', pixelated: true, zoomHud: true, theme: 'system', motion: 'full', reveal: 'fly', autoPhoto: true, transpShow: 'checker', updates: 'ask' };
 /* how clear areas look on screen (View > Show transparency as). Only the screen: files stay clear. */
 const TRANSP_SHOW = [['checker', 'Checkerboard'], ['black', 'Black'], ['white', 'White']];
 const prefs = (() => { try { return Object.assign({}, PREF_DEFAULTS, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { return Object.assign({}, PREF_DEFAULTS); } })();

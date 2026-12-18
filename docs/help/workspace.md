@@ -17,11 +17,11 @@ Press **Ctrl K** (Cmd K on a Mac), or choose **Help → Find a command**, and ty
 | **New** | A blank artboard. Pick a size in pixels, inches, millimeters or grid cells, or a preset such as Instagram post or A4. The small **+** next to the samples makes a 2000 × 2000 px square right away. |
 | **Open** | A photo, or a SungFluence project (`.sungfluence`, or `.json` from older versions). You can also drop a file anywhere on the window, or paste a picture. A pasted picture opens as the new photo; with the Select, Shape or Text tool, or in the Vector panel, it is placed on the artwork as an image instead. |
 | Samples | Pictures to try. Click one to load it. |
-| **Photo, Mix, Text** | Views. Photo shows the photo and vector layers, Text shows only the text art, Mix shows the text art over a faded photo; click **Mix** again to set how strongly the photo shows. They are quick ways to set the layer eyes. |
+| **Photo, Mix, Text** | Views. Photo shows the photo and vector layers, Text shows only the text art (every text art layer), Mix shows the text art over a faded photo; click **Mix** again to set how strongly the photo shows. They are quick ways to set the layer eyes. |
 | Undo, Redo | Ctrl Z and Shift Ctrl Z. |
 | **Plugins** | Add, remove or make extra effects. See [Plugins](plugins.md). |
 | **Type toolbox** | Styled letters, symbols, faces, decorations, text ready for sharing and keyword expansions (Shift Ctrl T). Under Text art in the menu, and above every text box. |
-| Gear | Settings: zoom speed and behavior, theme, motion (animations, and how text art appears), and gentle mode for slow computers. |
+| Gear | Settings: zoom speed and behavior, theme, motion (animations, and how text art appears), gentle mode for slow computers, and, in the installed app, checks for new versions. |
 | **?** | Keyboard shortcuts, Help, and About. |
 | **Compare** | A divider on the picture with a different look on each side. Drag the divider; choose each side's look in the bar that appears. The divider can run up and down, across, slanted, or at any angle with the slider; Shift and the arrow keys on the divider turn it in 5° steps. |
 | **Original** | Hold to see the photo for a moment. |
@@ -43,17 +43,45 @@ Press **Ctrl K** (Cmd K on a Mac), or choose **Help → Find a command**, and ty
 | Pen | P | Click for corners, drag for curves. Enter finishes the line. |
 | Pencil | N | Draw freely. |
 | Edit points | A | Move the points and handles of lines. |
+| Layer mask | Shift B | Paint where the active layer shows. It is in the bar only while that layer has a mask. See [Layer masks](#layer-masks). |
 
-The bar above the picture shows the options of the current tool.
+The bar above the picture shows the options of the current tool. It keeps to one row. In a narrow window a long tip is shortened (point at it to read all of it), or becomes a small **?** button that shows it. The rarer controls of the tool move into **More**, and a long row of choices, such as the crop shapes, becomes a list. The tool's main button, such as **Apply crop**, always stays in the bar.
+
+On a tablet (a window from about 700 to 980 pixels wide), the tools run across the top and the settings panel stays beside the picture, a little narrower, with its own scroll bar. On a phone, or a window that is short as well as narrow, the panel sits below the picture.
 
 ## Layers, on the right
 
-At the top of the right side are the three layers: **Text art**, **Vector** and **Photo**.
+At the top of the right side is the layer stack. Every picture starts with three layers: **Text art**, **Vector** and **Photo**.
 
-- The **eye** shows or hides a layer.
-- Drag a layer by its grip to change the order. The top layer is drawn last.
+- The **eye** shows or hides a layer. A hidden layer has a crossed-out eye, and its name is dimmed.
+- Drag a layer by its grip to change the order, or click its name and press Alt with the up or down arrow. The top layer is drawn last.
+- Click a layer to work on it. Double-click its name, or press F2, to rename it. Enter keeps the name and Escape keeps the old one.
+- **+ Add layer** adds a layer above the one you are working on:
+  - **Text art** adds a text art layer of its own, in the look **Apply text art** would pick for this photo, laid out its own way. It has its own styles, words, mirror and blending; the Text art panel works on the text art layer you clicked. Editing one text art layer never redraws the others. See [More than one text art layer](text-art.md#more-than-one-text-art-layer).
+  - **Picture…** asks for a picture and puts it on a new layer, fitted to the artboard. A Picture layer holds placed pictures, and any shapes you put on it. Like the photo, it is cut off at the edge of the artboard. Text art reads it only when you choose it under **Shape from** or **Colors from**. See [Picture layers](photo.md#picture-layers).
+  - **Vector** adds an empty one. Lines, shapes, traced lines and fills go on the active vector layer. Text art follows the lines of the main Vector layer only.
+- The Photo row and each Picture layer row show a small picture of what they hold.
+- The **...** button on a row holds **Duplicate**, **Rename**, **Delete**, **Move up** and **Move down**. Duplicate copies a text art, vector or Picture layer with everything on it. On the main Photo layer it is **Duplicate as picture**: the photo as it looks now goes onto a new Picture layer. Delete removes a layer with everything on it. The three main layers can be hidden, not deleted. The same commands are in the **Layer** menu.
+- A picture can have up to 16 layers. With many layers, the list scrolls, its bottom edge fades while more rows are below, and the layer you work on stays in view.
 - **Layer blending**, folded at the end of the Photo and Vector panels, holds the layer's **opacity**, **blend mode** and place in the stack. The Text art panel has them in its **Layer** section.
-- In the Text art panel, **Keep this text art while I edit the photo** locks the letters. Then you can change or cut the photo and put it above the text art, so the letters show through where the photo is clear.
+- A layer with a mask shows a small picture of the mask on its row: white shows the layer, black hides it. Click it to paint the mask. See [Layer masks](#layer-masks).
+- In the Text art panel, **Keep this text art while I edit the photo** locks the letters of the main text art. Other text art layers always read the photo as it is now. Then you can change or cut the photo and put it above the text art, so the letters show through where the photo is clear.
+
+
+## Layer masks
+
+A mask hides parts of a layer without changing the layer itself. Any layer can have one: the photo, a Picture layer, a Vector layer or a text art layer.
+
+- **Add mask** is in the **...** menu of a layer row, and at the end of the layer's **Layer blending and mask** fold. A new mask shows the whole layer.
+- Once a layer has a mask, its row shows a small picture of the mask, and its panel shows a short **Mask** section: **Paint**, **Fill with a gradient**, **Invert** and **Turn off**, with **Delete mask** in its heading. Invert and Turn off stay pressed while they are on.
+- **Paint** opens the **Layer mask** tool (Shift B). **Hide** paints the layer away and **Show** paints it back. Hold Alt to paint the other way. Set the brush **Size** and **Softness** in the bar above the picture.
+- **Gradient** in the same bar fades the layer out: drag across the artwork for a **Linear** fade, or from the middle out for a **Radial** one. The layer shows where you start and fades out where you stop.
+- The **...** button in that bar holds the rest. **From selection** shows the layer only in the area you selected with the wand, the lasso or the selection brush. **Show all of the layer** and **Hide all of the layer** start the mask over. **Invert the mask** swaps what shows and what is hidden. They are also in **Layer > Mask**.
+- The mask follows the photo when you crop, turn, flip or resize it. Outside the photo, a masked layer always shows.
+
+A mask is not the same as **Remove** in the Photo panel. Remove cuts pixels out of the photo, and text art reads the photo without them. A mask only changes how a layer is laid over the others: text art never reads it, so a mask on the photo leaves the letters as they are. Masks are saved in the project, and every export keeps them. The SVG uses a mask element, and the PDFs use a soft mask on the layer.
+
+The **Layer > Mask** menu has the same commands, with **Mask from selection**, which adds a mask from the selection to a layer that has none.
 
 ## Panels
 
@@ -99,3 +127,14 @@ Shapes, lines, the pen and points you edit snap to guides and to the places wher
 Buttons, windows, menus and panels move with short, quiet transitions. When text art appears after you choose a style or a recipe, the letters fly in from outside the picture and land in their places. This only changes the screen for about a second; your artwork and exports are never touched.
 
 In Settings, under **Motion**, choose **Full**, **Calm** (fades without movement) or **Off**, and whether text art should fly in, fade in or appear at once. If your computer is set to reduce motion, SungFluence keeps still whatever you choose.
+
+## New versions
+
+The installed app can tell you when a new version of SungFluence is out. It asks first: on the first start, a small note asks **Check for new versions now and then?** with **Yes** and **No**. Nothing is checked until you say yes.
+
+With checks on, the app asks the SungFluence website for its latest version number, at most once a day. It sends nothing about you or your pictures. When a newer version is out, a quiet note in the corner of the canvas says **SungFluence X.Y.Z is out**, with its date and what is new. **What else is new** opens the full list.
+
+- **Download** opens the SungFluence download page in your browser. The app never downloads or installs anything by itself.
+- **Later** hides the note until the version after that one.
+
+**Help > Check for updates**, also in the About window, checks right away, whatever the setting, and says what it found. In **Settings**, under **Updates**, the switch **Check for new versions now and then** turns the checks on or off, and **Check now** runs one. The web version at the website has its own note when it has been updated, so it has none of this.

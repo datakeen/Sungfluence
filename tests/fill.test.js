@@ -336,7 +336,9 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
     const ob = new MutationObserver(() => { const m = t.textContent; if (!t.hidden && m && seen[seen.length - 1] !== m) seen.push(m); });
     ob.observe(t, { childList: true, subtree: true, characterData: true, attributes: true });
     S.runExport(null, (r) => S.cmykPDF(r.out, () => { throw new Error('test failure'); }), null, S.pdfFillScale);
-    setTimeout(() => { ob.disconnect(); res(seen); }, 5000);
+    // the PDF draws the layers under the text art first (the photo at print size), so wait for the export to end
+    const t0 = Date.now(), done = () => { if ((Date.now() - t0 > 3000 && !Object.keys(S.jobs).length) || Date.now() - t0 > 40000) { setTimeout(() => { ob.disconnect(); res(seen); }, 1500); } else setTimeout(done, 200); };
+    done();
   }));
   check(fails1.length === 1, 'a failed CMYK fill shows one message, not two', fails1.join(' | ') || 'none');
   // the picture goes into the PDF as PNG bytes from toBlob, which this jsPDF reads, with its clear parts kept

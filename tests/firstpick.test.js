@@ -185,6 +185,39 @@ const look = (G) => {
     S.doc.fileName = keep; return out;
   });
   check(names[0] === 'COFFEE' && names[1] === 'EVERY' && names[2] === 'DOG', 'the halftone text starts with the name of the picture when it is a word', names.join(', '));
+  // the first words fit the picture, whatever starts the text art: a recipe or a style tile before Apply, or Apply
+  // text art. Each picture opens on a fresh page, and each try starts from the text art layers as they are there.
+  // A picture of your own and a sample with no words of its own (the cat) get neutral words; the coffee sample has
+  // a word set of its own and starts with it. A halftone of dots writes no words. An extra effect from a plugin keeps
+  // the text it starts with (Confetti scatters the letters of its text).
+  const firstWords = async (k) => {
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.route('https://fonts.googleapis.com/**', (r) => r.abort());
+    const q = await ctx.newPage();
+    await q.goto(url); await q.waitForTimeout(2500); await wait(q);
+    await q.evaluate(() => { window.__sungfluence.prefs.reveal = 'none'; });
+    if (k === 'own') await q.setInputFiles('#fileInput', path.join(__dirname, 'images', 'portrait.jpg'));
+    else await q.evaluate((k) => window.__sungfluence.useSample(k), k);
+    await q.waitForTimeout(500); await wait(q);
+    const out = await q.evaluate(() => {
+      const S = window.__sungfluence, T = S.curText(), out = [];
+      // the styles that write words (Typewriter and Unicode draw the photo in characters of their own)
+      const read = (how) => T.layers.filter((L) => L.mode !== 'paths' && !(L.mode === 'halftone' && String(L.text).length < 3)).forEach((L) => { const m = S.MODES[L.mode], d = m.defaults, k = 'words' in d ? 'words' : 'text'; if (!(k in d)) return; out.push(m.plugin ? 'plugin ' + L.mode + (L[k] === d[k] ? ': its own' : ': changed to ' + L[k]) : how + ' ' + L.mode + ': ' + String(L[k]).replace(/\n/g, ' ')); });
+      const start = JSON.stringify(T.layers), fresh = () => { T.layers = JSON.parse(start); T.applied = false; };
+      out.push('sample ' + S.doc.sample);
+      S.RECIPES.forEach((r) => { fresh(); S.applyRecipe(r); read(r.name); });
+      Object.keys(S.MODES).filter((m) => !S.MODES[m].lines && !S.MODES[m].usesLines).forEach((m) => { fresh(); S.usePluginStyle(m); read('tile'); });
+      fresh(); S.applyTextArt(); read('Apply');
+      return out;
+    });
+    await wait(q); await ctx.close();
+    return out;
+  };
+  const CAT = /whiskers|sunbeam|purr|tabby|meow/i;
+  const own = await firstWords('own'), cat = await firstWords('cat'), cup = await firstWords('coffee');
+  check(own[0] === 'sample null' && own.length > 20 && !own.some((t) => CAT.test(t)) && cat.length > 20 && !cat.some((t) => CAT.test(t)), 'a picture of your own and the cat start with neutral words, from a recipe, a style tile or Apply', own.concat(cat).filter((t) => CAT.test(t)).slice(0, 3).join(' | ') || own[0]);
+  const plug = cup.filter((t) => /^plugin /.test(t)), mine = cup.slice(1).filter((t) => /^plugin .*: its own$/.test(t) || /espresso|crema|cup|kettle|COFFEE|ESPRESSO/.test(t));
+  check(cup.length > 20 && plug.length > 0 && mine.length === cup.length - 1, 'the coffee sample starts with its own coffee words, from a recipe, a style tile or Apply, and an extra effect keeps its own text', cup.slice(1).filter((t) => !mine.includes(t)).slice(0, 3).join(' | '));
   // the pick holds when the picture is mirrored
   for (const k of ['coffee', 'rocket', 'cat']) {
     await A((k) => window.__sungfluence.useSample(k), k); await wait(p);

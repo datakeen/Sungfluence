@@ -58,7 +58,16 @@ const BIG = 3671;
   });
   check(look.css >= 8, 'Text portrait at Fit: letters about ' + look.css.toFixed(1) + ' screen px, big enough to read', look.n + ' letters');
   check(look.pxW === BIG && Math.abs(look.ui - 24 * BIG / 1600) < 0.1, 'the panel shows the size in pixels of this artboard', look.ui + ' px');
-  const range = await A(() => { const r = document.getElementById('c-size'), n = document.getElementById('c-size-n'); return { max: +r.max, val: +r.value, box: +n.max }; });
+  // the box is a text box now (it takes sums), so how far it goes is read from what it accepts: four times the
+  // slider top is kept as typed
+  const range = await A(() => {
+    const S = window.__sungfluence, r = document.getElementById('c-size'), n = document.getElementById('c-size-n'), L = S.curLayer();
+    const max = +r.max, val = +r.value, was = { size: L.size, pxW: L.pxW };
+    n.value = String(max * 4); n.dispatchEvent(new Event('input', { bubbles: true }));
+    const box = L.size >= max * 4 - 0.01 ? max * 4 : L.size;
+    Object.assign(L, was); S.buildPanel();
+    return { max, val, box };
+  });
   check(range.max >= look.ui && Math.abs(range.val - look.ui) <= 0.5, 'the slider spans the new size on a large artboard', 'slider top ' + range.max + ', at ' + range.val);
   check(range.box >= range.max * 4, 'the box still goes well past the slider', range.box);
 

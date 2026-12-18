@@ -1,5 +1,6 @@
 // Word cloud at every size: the words are packed on a grid that is the same at every artboard width, so the
-// Fast preview, the Full preview and the exports at 1600 and 3671 px show the same words in the same shape.
+// Fast preview, the Full preview and the exports at 1252, 1600 and 3671 px place the same words in the same
+// spots and sizes, scaled, and so does a heart of words with a line around each word.
 // Older projects keep their grid in pixels. Also the finish of the signature look: no stray island of words
 // at the edge, one Warm black swatch, a hairline around dark paper in the dark theme, recipe pictures that
 // match the art, and a fallback note that stays readable on a narrow window and is not replaced by the welcome hint.
@@ -16,8 +17,11 @@ const url = require('url').pathToFileURL(path.resolve(__dirname, '../src/index.h
 const SUM = `(o) => { const t = o.layers[0].items.filter((q) => q.t === 'text'); const g = new Uint8Array(20 * 20);
   t.forEach((q) => { g[Math.min(19, (q.y / o.H * 20) | 0) * 20 + Math.min(19, (q.x / o.W * 20) | 0)] = 1; });
   return { W: o.W, n: t.length, big: Math.max(...t.map((q) => q.size)) / o.W, g: Array.from(g).join(''),
-    corner: t.filter((q) => q.x / o.W < 0.3 && q.y / o.H < 0.12).length }; }`;
+    corner: t.filter((q) => q.x / o.W < 0.3 && q.y / o.H < 0.12).length,
+    words: t.map((q) => [q.s, q.x / o.W, q.y / o.W, q.size / o.W, q.rot || 0]) }; }`;
 const overlap = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++) { if (a[i] === '1' || b[i] === '1') n++; if (a[i] === '1' && b[i] === '1') s++; } return n ? s / n : 1; };
+// the same words, each in the same spot and at the same size as a share of the width
+const sameWords = (a, b) => a.length === b.length && a.every((q, i) => q[0] === b[i][0] && [1, 2, 3, 4].every((j) => Math.abs(q[j] - b[i][j]) < 1e-6));
 
 (async () => {
   const b = await launch();
@@ -36,7 +40,7 @@ const overlap = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++)
   for (const k of ['coffee', 'face']) {
     await A((k) => window.__sungfluence.useSample(k), k); await wait(p);
     const R = {};
-    for (const w of [1600, 3671]) {
+    for (const w of [1600, 1252, 3671]) {
       await A((w) => { const S = window.__sungfluence; S.setQuality('fast'); S.doc.text.applied = false; S.doc.out.width = w; S.applyTextArt(); }, w); await wait(p);
       R['fast' + w] = await previewSum();
       R['export' + w] = await exportSum();
@@ -51,6 +55,10 @@ const overlap = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++)
     check(Math.abs(e3.big - f.big) < 0.002 && Math.abs(fu.big - f.big) < 0.002, k + ': the largest word is the same share of the width', [f.big, e3.big, fu.big].map((v) => (v * 100).toFixed(2) + '%').join(', '));
     check(overlap(f.g, e3.g) > 0.8, k + ': the words fill the same shape in the preview and the export', overlap(f.g, e3.g).toFixed(2));
     if (k === 'coffee') check(f.corner === 0 && e3.corner === 0, 'coffee: no island of words from the window at the top left', f.corner + ', ' + e3.corner);
+    // a value read a hair differently from the bigger photo copy of an export, or a cell rounded another way at
+    // 1252 px, used to send every later word somewhere else
+    const alike = [e1, R.export1252, e3, fu].map((x) => sameWords(f.words, x.words));
+    check(alike.every(Boolean), k + ': the exports at 1600, 1252 and 3671 px and the Full preview place the same words in the same spots as the Fast preview', alike.join(', ') + '; ' + [f.n, e1.n, R.export1252.n, e3.n, fu.n].join(', ') + ' words');
   }
 
   // ---- an older Word cloud keeps its grid in pixels, so it exports as it did ----
@@ -66,16 +74,17 @@ const overlap = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++)
     await A(() => { const S = window.__sungfluence; S.doc.text.applied = false; S.applyTextArt(); S.ui.lookTab = 'recipes'; S.buildPanel(); }); await wait(p);
     let drawn = false;
     for (let i = 0; i < 60 && !drawn; i++) { await p.waitForTimeout(500); drawn = await A(() => { const c = document.getElementById('rt-0'); return !!(c && c.dataset.drawn); }); }
-    // a panel rebuild can swap in a fresh card that is not drawn yet, so read until the card has its picture
+    // a panel rebuild can swap in a fresh card that shows only its paper and the faint photo while it waits, so
+    // read until the card has its full picture
     const read = () => A(() => {
       const S = window.__sungfluence, rt = document.getElementById('rt-0'), side = rt.height;
       const a = document.createElement('canvas'); a.width = a.height = side; const ax = a.getContext('2d'); ax.imageSmoothingQuality = 'high'; ax.drawImage(S.canvas, 0, 0, side, side);
       const lum = (c, x0) => { const d = c.getContext('2d').getImageData(x0, 0, side, side).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 765; };
-      return { thumb: lum(rt, (rt.width - side) / 2), art: lum(a, 0) };
+      return { drawn: !!rt.dataset.drawn, thumb: lum(rt, (rt.width - side) / 2), art: lum(a, 0) };
     });
     let cmp = await read();
-    for (let i = 0; i < 40 && cmp.thumb < 0.01; i++) { await p.waitForTimeout(500); cmp = await read(); }
-    check(drawn && Math.abs(cmp.thumb - cmp.art) < 0.05, 'face: the Word cloud recipe picture is as light as the art itself, not a dark blob', JSON.stringify(cmp));
+    for (let i = 0; i < 40 && !cmp.drawn; i++) { await p.waitForTimeout(500); cmp = await read(); }
+    check(drawn && cmp.drawn && Math.abs(cmp.thumb - cmp.art) < 0.05, 'face: the Word cloud recipe picture is as light as the art itself, not a dark blob', JSON.stringify(cmp));
     await A(() => { const S = window.__sungfluence; S.ui.lookTab = 'styles'; S.buildPanel(); });
   }
 
@@ -85,6 +94,20 @@ const overlap = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.length; i++)
     check(sw.b.includes('Warm black paper') && !sw.b.includes('Black paper'), 'the dark swatch is Warm black, not a second black that looks the same', sw.b.join(', '));
     check(sw.paper === '#15120f' && sw.note.includes('(Warm black)'), 'the Printed on note names the swatch', sw.note);
   }
+
+  // ---- a heart of coffee words with a line around each word, sizes in pixels (showcase 09) ----
+  {
+    await A(() => window.__sungfluence.useSample('coffee')); await wait(p);
+    await A(() => {
+      const S = window.__sungfluence;
+      S.setQuality('fast'); S.doc.out.width = 1600;
+      S.doc.text.layers = [S.newLayer('cloud', { words: S.LIB.words.Coffee.join('\n'), maskSource: 'heart', maxSize: 150, minSize: 8, rotSet: [0], wordLine: 1.5, gradient: 'mix', gradientMix: 0.5, gradientAmount: 1, wordLineFrom: 'color', wordLineColor: '#f2efe6', density: 1.5, pxW: null })];
+      S.doc.text.sel = 0; S.doc.text.applied = true; S.doc.text.source = 'photo'; S.buildPanel(); S.setView('text'); S.scheduleText(0);
+    }); await wait(p);
+    const f = await previewSum(), e = await exportSum();
+    check(f.n > 200 && sameWords(f.words, e.words), 'a heart of words with a line around each word: the export places the same words in the same spots as the preview', f.n + ' and ' + e.n + ' words');
+  }
+
   check(!errs.length, 'no page errors', errs.join(' | '));
   await ctx.close();
 

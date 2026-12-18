@@ -1,7 +1,7 @@
 # Problems and answers
 
 **The picture is blank, or I only see paper.**
-Look at the layer eyes at the top right. In Text view only the text art shows; if it is hidden, nothing does. Click the eye of the Photo layer, or choose the Photo view.
+Look at the layer eyes at the top right. In Text view only the text art shows (the photo and Picture layers are hidden); if it is hidden, nothing does. Click the eye of the Photo layer, or choose the Photo view.
 
 **The letters show where I did not want them, for example all over a white background.**
 On dark paper, light parts of the photo get the ink, and on light paper the dark parts do. Change the paper in the Output panel, use **Invert tones** in the Tone section of the Text art panel, or remove the background in the Photo panel.

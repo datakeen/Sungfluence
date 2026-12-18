@@ -39,13 +39,14 @@
 <!-- /template-only -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SungFluence: turn photos into art made of letters</title>
-<meta name="description" content="SungFluence is a free, open source design studio that turns any photo into art made of letters: text portraits, word clouds, ASCII, Braille, calligrams and more. For Windows, macOS and Linux. Works offline. Your photos never leave your computer.">
+<meta name="description" content="SungFluence is a free, open source studio that turns photos into art made of letters: text portraits, word clouds, ASCII, Braille and calligrams. Works offline.">
 <link rel="canonical" href="{{SITE}}">
 <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SungFluence">
+<meta property="og:locale" content="en_US">
 <meta property="og:title" content="SungFluence: turn photos into art made of letters">
 <meta property="og:description" content="A free, open source design studio for text art. Windows, macOS, Linux and the browser. Works offline. Your photos never leave your computer.">
 <meta property="og:url" content="{{SITE}}">
@@ -58,6 +59,7 @@
 <meta name="twitter:title" content="SungFluence: turn photos into art made of letters">
 <meta name="twitter:description" content="A free, open source design studio for text art. Works offline. Your photos never leave your computer.">
 <meta name="twitter:image" content="{{SITE}}og.jpg">
+<meta name="twitter:image:alt" content="A photo of a cup of coffee, and the same photo as a halftone made of letters by SungFluence">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script>
@@ -68,7 +70,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
 });
 </script>
 <link rel="stylesheet" href="site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SungFluence","applicationCategory":"DesignApplication","operatingSystem":"Windows, macOS, Linux, Web","softwareVersion":"{{VERSION}}","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"{{SITE}}","downloadUrl":"https://sourceforge.net/projects/sungfluence/files/latest/download","image":"{{SITE}}og.jpg"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SungFluence","applicationCategory":"DesignApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"A free, open source design studio that turns photos into art made of letters: text portraits, word clouds, ASCII, Braille, calligrams and more. Works offline.","isAccessibleForFree":true,"inLanguage":"en","author":{"@type":"Person","name":"Ahmed Bilal"},"screenshot":"{{SITE}}img/app.webp","featureList":"Text portraits, word clouds, word mosaics, ASCII art, Braille art, halftones, calligrams in Latin, Urdu and Arabic script, spirals, flow lines, SVG, PDF, CMYK, Word and Excel export","softwareVersion":"{{VERSION}}","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"{{SITE}}","downloadUrl":"https://sourceforge.net/projects/sungfluence/files/latest/download","image":"{{SITE}}og.jpg"}</script>
 <!-- visit counter for the website only (not the web app): no cookies, nothing about the visitor is stored -->
 <script data-goatcounter="https://abilal.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -110,7 +112,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
   <figure class="hero-art">
     <div class="field" id="heroField">
       <canvas aria-hidden="true"></canvas>
-      <img class="field-still" src="img/style-rows.webp" alt="A smiling face drawn with colored capital letters" width="720" height="720" decoding="async">
+      <img class="field-still" src="img/style-rows.webp" alt="A smiling face drawn with colored capital letters" width="720" height="720" fetchpriority="high" decoding="async">
     </div>
     <figcaption><span class="mono">Text portrait</span> made of one sentence. <span class="on-hover">Move over it.</span><span class="on-touch">Touch it.</span></figcaption>
   </figure>
@@ -158,7 +160,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
           <button type="button" role="radio" aria-checked="false" data-k="white" title="The art on white"><i class="sw sw-white" aria-hidden="true"></i>White</button>
         </div>
       </div>
-      <p class="hint">Drag the divider, or focus it and use the arrow keys. Open a full-size copy: <a id="cmpOpen" href="img/coffee-halftone.webp">text art</a>.</p>
+      <p class="hint">Drag the divider, or focus it and use the arrow keys. Open <a id="cmpOpen" href="img/coffee-halftone.webp">the text art at full size</a>.</p>
     </div>
   </div>
 </section>
@@ -196,7 +198,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
 
 <section class="sec band" aria-labelledby="drift-title">
   <div class="drift" id="drift">
-    <div class="drift-art"><img class="drift-still" src="img/drift-coffee.webp" alt="" width="900" height="900" loading="lazy" decoding="async"><canvas aria-hidden="true"></canvas></div>
+    <div class="drift-art"><img class="drift-still" src="img/drift-coffee.webp" alt="A cup of coffee drawn as a text portrait in warm colored letters" width="900" height="900" loading="lazy" decoding="async"><canvas aria-hidden="true"></canvas></div>
     <div class="drift-text">
       <p class="eyebrow">How it works</p>
       <h2 id="drift-title">Every letter finds its place.</h2>
@@ -213,9 +215,10 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
   <div class="split">
     <div class="split-text">
       <p class="eyebrow">A real design studio</p>
-      <h2 id="tools-title">Photo, vector and text, in three layers.</h2>
-      <p>Crop, retouch and remove backgrounds on the Photo layer. Draw on the Vector layer. Set the order, opacity and blend of each layer, like in a design app.</p>
+      <h2 id="tools-title">Photo, pictures, vector and text, in up to 16 layers.</h2>
+      <p>Crop, retouch and remove backgrounds on the Photo layer. Draw on Vector layers and place pictures on Picture layers. Set the order, opacity, blend and mask of each layer, like in a design app.</p>
       <ul class="ticks">
+        <li><b>Layer masks and double exposure.</b> Paint where a layer shows, or let one photo shape the letters and another color them.</li>
         <li><b>Text to outlines and centerlines.</b> Letters become paths you can cut, plot or engrave.</li>
         <li><b>Groups and Distort.</b> Bulge, pinch, twist, stretch or arc lines and groups around a point.</li>
         <li><b>Fills.</b> Solid, linear and radial fills that show the same in every export.</li>
@@ -237,10 +240,10 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
     <p>Every export reads the same drawing list as the screen, so what you see is what you get.</p>
   </div>
   <ul class="formats">
-    <li><span class="fmt">PNG</span><b>Pictures</b><span>PNG and JPG of the layers you choose, at any size.</span></li>
+    <li><span class="fmt">PNG</span><b>Pictures</b><span>PNG, JPG, WebP and TIFF of the layers you choose, at any size.</span></li>
     <li><span class="fmt">SVG</span><b>Live text</b><span>SVG with real, editable letters, and the layers in order.</span></li>
     <li><span class="fmt">PDF</span><b>Print</b><span>31 paper, photo, poster and clothing sizes, any dpi.</span></li>
-    <li><span class="fmt">CMYK</span><b>Press</b><span>Vector CMYK PDF and separate CMYK plates.</span></li>
+    <li><span class="fmt">CMYK</span><b>Press</b><span>Vector CMYK PDF, EPS and separate CMYK plates.</span></li>
     <li><span class="fmt">DOCX</span><b>Word</b><span>The art as real text in a Word document.</span></li>
     <li><span class="fmt">XLSX</span><b>Excel</b><span>Colored cells, colored characters, or color by number.</span></li>
     <li><span class="fmt">TXT</span><b>Text twins</b><span>Plain text, Markdown, HTML and terminal colors.</span></li>
@@ -255,6 +258,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
       <p class="eyebrow">Right to left</p>
       <h2 id="urdu-title">Urdu and Arabic, with joined letters.</h2>
       <p>Arabic script joins its letters, so SungFluence never draws it one letter at a time. Calligram, Text portrait and Spiral set whole words, right to left, in the bundled Noto Nastaliq Urdu and Noto Naskh Arabic fonts.</p>
+      <p><a class="more" href="urdu-calligram.html">How to make an Urdu calligram<span aria-hidden="true"> →</span></a></p>
       <p class="aside">The name comes from Urdu. <em>Sungam</em> is the place where two rivers meet and flow on as one, a <em>confluence</em> in English. Here, pictures and letters meet.</p>
     </div>
   </div>
@@ -334,6 +338,7 @@ if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(functio
     <a class="logo" href="#top"><img src="icon-64.png" alt="" width="24" height="24"><span>Sung<b>Fluence</b></span></a>
     <p>Free and open source software under the <a href="https://github.com/datakeen/Sungfluence/blob/main/LICENSE">GNU Affero General Public License</a>, version 3 or later. Fonts under the SIL Open Font License; see the <a href="credits.html">open-source credits</a>. This website uses no cookies. It counts visits with GoatCounter, which stores nothing about you. The app has no analytics.</p>
     <nav aria-label="More"><a href="try/">Web app</a><a href="https://sourceforge.net/projects/sungfluence/">SourceForge</a><a href="https://github.com/datakeen/Sungfluence">GitHub</a><a href="https://github.com/datakeen/Sungfluence/blob/main/CHANGELOG.md">What is new</a><a href="credits.html">Credits</a></nav>
+    <nav class="foot-guides" aria-label="Guides"><span>Guides</span>{{GUIDE_LINKS}}</nav>
   </div>
 </footer>
 <script src="site.js" defer></script>

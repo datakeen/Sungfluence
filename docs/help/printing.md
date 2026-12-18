@@ -40,7 +40,7 @@ The dpi of your printer, often 1200 or more, is something else: it is how finely
 
 You can type any value from 30 to 2400 dpi in **Any dpi**. It takes the number when you press Enter or leave the box.
 
-The dpi sets the size of **PNG for print** and **PDF for print** only. **PNG at artboard size** always follows the **Width** under **Artboard**, so to make that file bigger, raise the width there.
+The dpi sets the size of **PNG for print** and **PDF for print** only. **PNG, any size**, **WebP** and **TIFF** have their own **Size** in the Export window: the artboard, 2 or 4 times it, a common width, or a width of your own.
 
 ### A note for text art
 

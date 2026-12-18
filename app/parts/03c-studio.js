@@ -15,38 +15,87 @@ function openDialog(title, build, wide) {
 }
 function closeDialog() { $('dlgScrim').hidden = true; }
 $('dlgScrim').addEventListener('click', (e) => { if (e.target === $('dlgScrim')) closeDialog(); });
+/* Sums in number boxes, as in design apps: "360/6" gives 60, "1600*2" 3200, "1200+40", "(3+1)*25", "50%" 0.5 of
+   nothing, so % only works as "1600*50%". x and × multiply too. Returns NaN for anything else. */
+function calcNumber(str) {
+  const s = String(str == null ? '' : str).replace(/,/g, '.').replace(/[x×]/gi, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+  if (!s || /[^0-9.+\-*/()%]/.test(s)) return NaN;
+  let i = 0;
+  const num = () => { const m = /^\d*\.?\d+(?:e[+-]?\d+)?|^\d+\./.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; let v = parseFloat(m[0]); if (s[i] === '%') { i++; v /= 100; } return v; };
+  const atom = () => { if (s[i] === '-') { i++; return -atom(); } if (s[i] === '+') { i++; return atom(); } if (s[i] === '(') { i++; const v = sum(); if (s[i] !== ')') throw 0; i++; return v; } return num(); };
+  const prod = () => { let v = atom(); while (s[i] === '*' || s[i] === '/') { const op = s[i++], r = atom(); v = op === '*' ? v * r : v / r; } return v; };
+  const sum = () => { let v = prod(); while (s[i] === '+' || s[i] === '-') { const op = s[i++], r = prod(); v = op === '+' ? v + r : v - r; } return v; };
+  try { const v = sum(); return i === s.length && isFinite(v) ? v : NaN; } catch (e) { return NaN; }
+}
+const plainNumber = (s) => /^\s*-?\d*\.?\d+\s*$/.test(String(s));
+/* Arrow keys in a number box: one step up or down, ten with Shift */
+function numberKeys(i, step, done) {
+  i.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const v = calcNumber(i.value); if (!isFinite(v)) return;
+    e.preventDefault();
+    const st = (+step || 1) * (e.shiftKey ? 10 : 1);
+    i.value = String(+(v + (e.key === 'ArrowUp' ? st : -st)).toFixed(4)); done();
+  });
+}
 function numInput(label, val, onchange, opt) {
   opt = opt || {};
   const w = el('label', 'num'); w.append(el('span', null, label));
-  const i = el('input'); i.type = 'number'; i.value = val; if (opt.min !== undefined) i.min = opt.min; if (opt.max !== undefined) i.max = opt.max; i.step = opt.step || 'any';
+  // a text box, so a sum such as 360/6 can be typed; Enter or leaving the box works it out
+  const i = el('input'); i.type = 'text'; i.inputMode = 'decimal'; i.spellcheck = false; i.value = val;
+  i.title = 'A number, or a sum such as 360/6, 1600*2 or 1200+40';
   // while typing, only values inside the limits count, so clearing the box to type 800 never jumps to the minimum;
   // leaving the box (or Enter) brings an out-of-range value back inside. With opt.commit, the value counts only then.
   const inRange = (v) => (opt.min === undefined || v >= opt.min) && (opt.max === undefined || v <= opt.max);
-  i.oninput = () => { if (!opt.commit && i.value !== '' && isFinite(+i.value) && inRange(+i.value)) onchange(+i.value); };
+  i.oninput = () => { if (!opt.commit && plainNumber(i.value) && inRange(+i.value)) onchange(+i.value); };
   i.onchange = () => {
-    if (i.value === '' || !isFinite(+i.value)) return;
-    let v = +i.value;
+    let v = calcNumber(i.value);
+    if (!isFinite(v)) { i.classList.add('bad'); return; }
+    i.classList.remove('bad');
     if (opt.min !== undefined) v = Math.max(opt.min, v);
     if (opt.max !== undefined) v = Math.min(opt.max, v);
+    v = +v.toFixed(4);
     if (String(v) !== i.value) i.value = v;
     onchange(v);
   };
+  numberKeys(i, opt.step === 'any' ? 1 : opt.step, () => i.onchange());
   w.appendChild(i);
   if (opt.unit) w.appendChild(el('small', null, opt.unit));
   return w;
+}
+
+/* Width and height with a link between them: linked, changing one changes the other in proportion, as in design
+   apps. st holds w, h and link; digits is how many decimals a linked value keeps. */
+const LINK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+function sizeBoxes(st, after, opt) {
+  opt = opt || {};
+  if (st.link === undefined) st.link = true;
+  let ratio = st.w / Math.max(1e-6, st.h);
+  const r = (v) => +v.toFixed(opt.digits || 0);
+  const box = (n) => n.querySelector('input');
+  const wB = numInput('Width', st.w, (v) => { st.w = v; if (st.link) { st.h = Math.max(opt.min || 1, r(v / ratio)); box(hB).value = st.h; } after(); }, { min: opt.min, unit: opt.unit, commit: opt.commit });
+  const hB = numInput('Height', st.h, (v) => { st.h = v; if (st.link) { st.w = Math.max(opt.min || 1, r(v * ratio)); box(wB).value = st.w; } after(); }, { min: opt.min, unit: opt.unit, commit: opt.commit });
+  const lk = el('button', 'link-btn'); lk.type = 'button'; lk.innerHTML = LINK_ICON;
+  const sync = () => { lk.setAttribute('aria-pressed', String(!!st.link)); lk.title = st.link ? 'Linked: width and height change together. Click to unlink' : 'Click to link width and height, so they change together'; lk.setAttribute('aria-label', 'Link width and height'); };
+  lk.onclick = () => { st.link = !st.link; ratio = st.w / Math.max(1e-6, st.h); sync(); };
+  sync();
+  // a new shape (a preset, a new unit) starts a new ratio
+  const reset = () => { ratio = st.w / Math.max(1e-6, st.h); };
+  return { nodes: [wB, lk, hB], reset };
 }
 
 /* ---------------- crop ---------------- */
 const isFull = (r) => r.x < 0.0005 && r.y < 0.0005 && r.w > 0.9995 && r.h > 0.9995;
 function cropRatioValue(name) {
   if (!name || name === 'free') return null;
-  if (name === 'original') return iw / ih;
+  if (name === 'original') { const [pw, ph] = picSize(); return pw / ph; }
   if (name === 'custom') return Math.max(0.01, ui.cropCustom[0]) / Math.max(0.01, ui.cropCustom[1]);
   const [a, b] = name.split(':').map(Number); return a / b;
 }
-/* the largest box of a pixel ratio inside the photo, centered near (cx, cy) */
+/* the largest box of a pixel ratio inside the photo, centered near (cx, cy). Ratios are in the picture's own pixels
+   (picSize), so a shape picked for a picture with an exact size typed for it comes out exact. */
 function ratioBox(ratio, cx, cy) {
-  const rn = ratio * ih / iw;
+  const [pw, ph] = picSize(), rn = ratio * ph / pw;
   let w = 1, h = 1;
   if (rn < 1) w = rn; else h = 1 / rn;
   return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
@@ -102,17 +151,19 @@ function cropCursor(p) {
   if (h) return h.hx * h.hy > 0 ? 'nwse-resize' : h.hx * h.hy < 0 ? 'nesw-resize' : h.hx ? 'ew-resize' : 'ns-resize';
   return 'crosshair';
 }
+/* The Artboard tool uses the crop box, but the box may go past the picture: up to two picture widths on each side */
+const cropLo = () => (ui.tool === 'artboard' ? -2 : 0), cropHi = () => (ui.tool === 'artboard' ? 3 : 1);
 function cropDown(p, ix, iy) {
-  const nx = clamp(ix / iw, 0, 1), ny = clamp(iy / ih, 0, 1), h = cropHit(p), orig = Object.assign({}, ui.cropDraft);
+  const nx = clamp(ix / iw, cropLo(), cropHi()), ny = clamp(iy / ih, cropLo(), cropHi()), h = cropHit(p), orig = Object.assign({}, ui.cropDraft);
   if (h === 'inside') drag = { kind: 'cropMove', start: [nx, ny], orig };
   else if (h) drag = { kind: 'cropHandle', hx: h.hx, hy: h.hy, orig };
   else drag = { kind: 'cropNew', start: [nx, ny], orig };
 }
 function cropMove(ix, iy, e) {
-  const d = drag, o = d.orig, nx = clamp(ix / iw, 0, 1), ny = clamp(iy / ih, 0, 1);
-  if (d.kind === 'cropMove') { ui.cropDraft = { x: clamp(o.x + nx - d.start[0], 0, 1 - o.w), y: clamp(o.y + ny - d.start[1], 0, 1 - o.h), w: o.w, h: o.h }; drawOverlay(); return; }
-  const ratio = cropRatioValue(doc.photo.ratio) || (e.shiftKey ? (o.w * iw) / (o.h * ih) : null);
-  const rn = ratio ? ratio * ih / iw : null, min = 0.01;
+  const lo = cropLo(), hi = cropHi(), d = drag, o = d.orig, nx = clamp(ix / iw, lo, hi), ny = clamp(iy / ih, lo, hi);
+  if (d.kind === 'cropMove') { ui.cropDraft = { x: clamp(o.x + nx - d.start[0], lo, hi - o.w), y: clamp(o.y + ny - d.start[1], lo, hi - o.h), w: o.w, h: o.h }; drawOverlay(); if (ui.tool === 'artboard') boardBarInfo(); return; }
+  const [pw, ph] = picSize(), ratio = (ui.tool === 'artboard' ? boardRatioValue() : cropRatioValue(doc.photo.ratio)) || (e.shiftKey ? (o.w * pw) / (o.h * ph) : null);
+  const rn = ratio ? ratio * ph / pw : null, min = 0.01;
   let L = o.x, R = o.x + o.w, T = o.y, B = o.y + o.h, hx = d.hx, hy = d.hy;
   if (d.kind === 'cropNew') { hx = nx >= d.start[0] ? 1 : -1; hy = ny >= d.start[1] ? 1 : -1; L = R = d.start[0]; T = B = d.start[1]; }
   if (hx === -1) L = Math.min(nx, R - min); if (hx === 1) R = Math.max(nx, L + min);
@@ -122,20 +173,174 @@ function cropMove(ix, iy, e) {
     if (hx && hy) { if (w / h > rn) w = h * rn; else h = w / rn; if (hx < 0) L = R - w; else R = L + w; if (hy < 0) T = B - h; else B = T + h; }
     else if (hx) { h = w / rn; const cy = (o.y + o.y + o.h) / 2; T = cy - h / 2; B = cy + h / 2; }
     else if (hy) { w = h * rn; const cx = (o.x + o.x + o.w) / 2; L = cx - w / 2; R = cx + w / 2; }
-    if (L < -1e-6 || T < -1e-6 || R > 1 + 1e-6 || B > 1 + 1e-6) return;
+    if (L < lo - 1e-6 || T < lo - 1e-6 || R > hi + 1e-6 || B > hi + 1e-6) return;
   }
-  ui.cropDraft = { x: clamp(L, 0, 1), y: clamp(T, 0, 1), w: clamp(R, 0, 1) - clamp(L, 0, 1), h: clamp(B, 0, 1) - clamp(T, 0, 1) };
+  ui.cropDraft = { x: clamp(L, lo, hi), y: clamp(T, lo, hi), w: clamp(R, lo, hi) - clamp(L, lo, hi), h: clamp(B, lo, hi) - clamp(T, lo, hi) };
   drawOverlay();
+  if (ui.tool === 'artboard') boardBarInfo();
 }
 function cropOverlay(g, k) {
+  if (ui.tool === 'artboard') return boardOverlay(g, k);
   const b = cropBoxArt(g), s = 9 / k, w = b.x1 - b.x0, h = b.y1 - b.y0, d = ui.cropDraft;
   const parts = ['<path d="M0 0H' + g.TW + 'V' + g.TH + 'H0Z M' + b.x0 + ' ' + b.y0 + 'V' + b.y1 + 'H' + b.x1 + 'V' + b.y0 + 'Z" fill="rgba(0,0,0,.55)" fill-rule="evenodd"/>'];
   for (let i = 1; i < 3; i++) parts.push('<line x1="' + (b.x0 + w * i / 3) + '" y1="' + b.y0 + '" x2="' + (b.x0 + w * i / 3) + '" y2="' + b.y1 + '" stroke="#fff" stroke-opacity=".45" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="' + b.x0 + '" y1="' + (b.y0 + h * i / 3) + '" x2="' + b.x1 + '" y2="' + (b.y0 + h * i / 3) + '" stroke="#fff" stroke-opacity=".45" stroke-width="1" vector-effect="non-scaling-stroke"/>');
   parts.push('<rect x="' + b.x0 + '" y="' + b.y0 + '" width="' + w + '" height="' + h + '" fill="none" stroke="#fff" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
   cropHandles(g).forEach((q) => parts.push('<rect x="' + (q.ax - s / 2) + '" y="' + (q.ay - s / 2) + '" width="' + s + '" height="' + s + '" fill="#fff" stroke="#111" stroke-width="1" vector-effect="non-scaling-stroke"/>'));
-  const label = Math.round(d.w * iw) + ' × ' + Math.round(d.h * ih) + ' px';
+  const [pw, ph] = picSize(), label = Math.round(d.w * pw) + ' × ' + Math.round(d.h * ph) + ' px';
   parts.push('<text x="' + (b.x0 + 6 / k) + '" y="' + (b.y0 + 18 / k) + '" font-size="' + (12 / k) + '" fill="#fff" stroke="#000" stroke-opacity=".5" stroke-width="' + (3 / k) + '" paint-order="stroke" font-family="system-ui, sans-serif">' + label + '</text>');
   return parts.join('');
+}
+/* ---------------- the Artboard tool ----------------
+   Drag the edges of the artboard out to add space, or in to trim it, like Crop but past the picture. Apply bakes
+   the new size into the picture; the export scale stays, so the art keeps its size and only the space changes.
+   Width and height can also be typed, in the pixels the exports come out at: either the art scales with them
+   (the export size), or space is added or trimmed around the middle. */
+const sameHex = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const BOARD_RATIOS = [['free', 'Free'], ['1:1', 'Square'], ['4:5', '4:5'], ['3:2', '3:2'], ['16:9', '16:9'], ['9:16', '9:16'], ['a', 'A4 / A3']];
+function boardRatioValue() { const r = ui.boardRatio || 'free'; if (r === 'free') return null; if (r === 'a') return 210 / 297; const [a, b] = r.split(':').map(Number); return a / b; }
+// pixels the exports come out at, per pixel of the picture's own size (picSize)
+const boardScale = () => artGeom(1).TW / (cropRect().w * picSize()[0]);
+function boardStart() {
+  if (!origImg) return;
+  const cr = cropRect();
+  ui.cropDraft = { x: cr.x, y: cr.y, w: cr.w, h: cr.h };
+  // the new space: 'transparent', '#ffffff' or 'paper' for the paper color, kept by name so only the choice made
+  // shows as pressed when the paper is white. A blank artboard grows in its own color.
+  if (!ui.boardNew) { const bg = doc.blank ? doc.blank.bg : 'transparent'; ui.boardNew = bg === 'transparent' || sameHex(bg, '#ffffff') ? bg.toLowerCase() : sameHex(bg, doc.out.paper) ? 'paper' : bg; }
+  // room around the artboard, so its edges can be dragged out
+  zoomTo('fit'); setTimeout(() => { setZoom(displayZoom() * 0.72); drawOverlay(); }, 0);
+  buildOptbar(); drawOverlay();
+}
+function boardCancel() { if (!ui.cropDraft) return; ui.cropDraft = null; drawOverlay(); }
+function boardChanged() { const d = ui.cropDraft, cr = cropRect(); return !!d && (Math.abs(d.x - cr.x) > 1e-4 || Math.abs(d.y - cr.y) > 1e-4 || Math.abs(d.w - cr.w) > 1e-4 || Math.abs(d.h - cr.h) > 1e-4); }
+/* bakes a new artboard: the region r of the picture (in picture units, past its edges where it grows) */
+function bakeBoard(r, bg, quiet) {
+  const cr = cropRect(), g0 = artGeom(1), [pw, ph] = picSize();
+  const nw = Math.max(16, Math.round(r.w * iw)), nh = Math.max(16, Math.round(r.h * ih));
+  const tw = clamp(Math.round(g0.TW * r.w / cr.w), 200, 12000);
+  // the new picture keeps its exact size in the old one's own pixels, so a size typed in the bar comes out exact
+  bakeImage([1, 0, 0, 1, -r.x * iw, -r.y * ih], nw, nh, { bg, size: [r.w * pw, r.h * ph] });
+  doc.photo.crop = null;
+  doc.out.width = tw; boardSized = true;
+  const g = artGeom(1);
+  if (doc.blank) doc.blank = Object.assign({}, doc.blank, { w: g.TW, h: g.TH });
+  rebuildPhotoView(); compose(); scheduleAllText(0); queueHistory();
+  ui.zoom = 'fit'; layoutStage(); buildPanel();
+  if (!quiet) toast('Artboard is ' + g.TW + ' × ' + g.TH + ' px', { label: 'Undo', fn: undo });
+}
+function boardApply() {
+  const d = ui.cropDraft; if (!d) return;
+  ui.cropDraft = null;
+  if (ui.tool === 'artboard') setTool('hand');
+  if (Math.abs(d.x - cropRect().x) < 1e-4 && Math.abs(d.y - cropRect().y) < 1e-4 && Math.abs(d.w - cropRect().w) < 1e-4 && Math.abs(d.h - cropRect().h) < 1e-4) { drawOverlay(); return; }
+  bakeBoard(d, ui.boardNew === 'paper' ? doc.out.paper : ui.boardNew || 'transparent');
+}
+function boardOverlay(g, k) {
+  const b = cropBoxArt(g), s = 9 / k, w = b.x1 - b.x0, h = b.y1 - b.y0, d = ui.cropDraft, sc = boardScale(), [pw, ph] = picSize();
+  const ax0 = g.m, ay0 = g.m, ax1 = g.m + g.W, ay1 = g.m + g.H;
+  // what changes: trimmed parts and new space, tinted; the new edge as a white line with handles
+  const parts = ['<path d="M' + ax0 + ' ' + ay0 + 'H' + ax1 + 'V' + ay1 + 'H' + ax0 + 'Z M' + b.x0 + ' ' + b.y0 + 'H' + b.x1 + 'V' + b.y1 + 'H' + b.x0 + 'Z" fill="rgba(10,132,255,.22)" fill-rule="evenodd"/>'];
+  parts.push('<rect x="' + ax0 + '" y="' + ay0 + '" width="' + g.W + '" height="' + g.H + '" fill="none" stroke="#fff" stroke-opacity=".6" stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"/>');
+  parts.push('<rect x="' + b.x0 + '" y="' + b.y0 + '" width="' + w + '" height="' + h + '" fill="none" stroke="#0a84ff" stroke-width="2" vector-effect="non-scaling-stroke"/>');
+  cropHandles(g).forEach((q) => parts.push('<rect x="' + (q.ax - s / 2) + '" y="' + (q.ay - s / 2) + '" width="' + s + '" height="' + s + '" fill="#fff" stroke="#0a84ff" stroke-width="1.3" vector-effect="non-scaling-stroke"/>'));
+  const label = Math.round(d.w * pw * sc) + ' × ' + Math.round(d.h * ph * sc) + ' px';
+  parts.push('<text x="' + b.x0 + '" y="' + (b.y0 - 8 / k) + '" font-size="' + (12 / k) + '" font-weight="600" fill="#0a84ff" font-family="system-ui, sans-serif">' + label + '</text>');
+  return parts.join('');
+}
+let boardInfoEl = null;
+function boardBarInfo() { if (boardInfoEl && ui.cropDraft) { const d = ui.cropDraft, sc = boardScale(), [pw, ph] = picSize(); boardInfoEl.textContent = Math.round(d.w * pw * sc) + ' × ' + Math.round(d.h * ph * sc) + ' px' + (boardChanged() ? '' : ', as now'); } }
+function setBoardRatio(v) {
+  ui.boardRatio = v;
+  const rv = boardRatioValue(), d = ui.cropDraft;
+  if (rv && d) {
+    // the new shape around the same middle, as large as the current box allows on its long side
+    const [pw, ph] = picSize(), cx = d.x + d.w / 2, cy = d.y + d.h / 2, rn = rv * ph / pw;
+    let w = d.w, h = d.h; if (w / h > rn) h = w / rn; else w = h * rn;
+    ui.cropDraft = { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
+  drawOverlay(); buildOptbar();
+}
+function buildBoardBar(bar) {
+  bar.appendChild(optSeg(BOARD_RATIOS, ui.boardRatio || 'free', setBoardRatio, 'Artboard shape'));
+  bar.appendChild(el('span', 'div'));
+  const d = ui.cropDraft || cropRect(), sc = boardScale(), [pw, ph] = picSize();
+  const st = { w: Math.round(d.w * pw * sc), h: Math.round(d.h * ph * sc), link: ui.boardLink !== false };
+  const sb = sizeBoxes(st, () => {
+    ui.boardLink = st.link;
+    if (ui.boardType === 'scale') {
+      // the art scales with the size: the export width changes, the shape stays
+      doc.out.width = clamp(Math.round(st.w), 200, 12000);
+      const cr = cropRect(); ui.cropDraft = { x: cr.x, y: cr.y, w: cr.w, h: cr.h };
+      rebuildPhotoView(); compose(); scheduleAllText(0); queueHistory(); layoutStage();
+    } else {
+      // space added or trimmed around the middle of the box
+      const dd = ui.cropDraft; const s2 = boardScale(); const cx = dd.x + dd.w / 2, cy = dd.y + dd.h / 2, w = st.w / s2 / pw, h = st.h / s2 / ph;
+      ui.cropDraft = { x: cx - w / 2, y: cy - h / 2, w, h };
+    }
+    drawOverlay(); boardBarInfo();
+  }, { min: 16, unit: 'px', commit: true });
+  // typing the size is the tool's main job, so these stay in the bar the longest
+  const grp = el('span', 'opt-group opt-key'); grp.append(...sb.nodes); bar.appendChild(grp);
+  bar.appendChild(optSeg([['space', 'Add or trim space'], ['scale', 'Scale the art']], ui.boardType || 'space', (v) => { ui.boardType = v; buildOptbar(); }, 'A typed size'));
+  bar.appendChild(el('span', 'div'));
+  bar.appendChild(el('span', 'lab', 'New space'));
+  bar.appendChild(optSeg([['transparent', 'Clear'], ['#ffffff', 'White'], ['paper', 'Paper']], ui.boardNew || 'transparent', (v) => { ui.boardNew = v; buildOptbar(); }, 'Color of new space'));
+  bar.appendChild(el('span', 'div'));
+  bar.append(optBtn('Fit to picture', () => { const r = pictureBounds(); if (r) { ui.cropDraft = r; drawOverlay(); boardBarInfo(); } }), optBtn('Cancel', () => setTool('hand')), optBtn('Apply', boardApply, true));
+  boardInfoEl = el('span', 'hint'); bar.appendChild(boardInfoEl); boardBarInfo();
+  bar.appendChild(el('span', 'hint', 'Drag the edges out to add space, or in to trim. Drag inside to move. Shift keeps the shape. Enter applies.'));
+}
+/* The part of the artboard that holds the picture: everything that is not clear, the photo-layer objects included.
+   In picture units, from a small copy, so it stays quick. null when nothing shows. */
+function pictureBounds() {
+  const src0 = photoSrc(), k = Math.min(1, 600 / Math.max(iw, ih)), w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
+  const c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(src0, 0, 0, w, h);
+  if (hasRemoval) { x.globalCompositeOperation = 'destination-out'; x.drawImage(remCanvas, 0, 0, w, h); x.globalCompositeOperation = 'source-over'; }
+  // a blank artboard's own color counts as empty too
+  const bg = doc.blank && doc.blank.bg !== 'transparent' ? C.parseColor(doc.blank.bg).slice(0, 3).map((v) => v * 255) : null;
+  const a = x.getImageData(0, 0, w, h).data;
+  let L = w, T = h, R = -1, B = -1;
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+    const i = (yy * w + xx) * 4; if (a[i + 3] < 12) continue;
+    if (bg && Math.abs(a[i] - bg[0]) + Math.abs(a[i + 1] - bg[1]) + Math.abs(a[i + 2] - bg[2]) < 10) continue;
+    if (xx < L) L = xx; if (xx > R) R = xx; if (yy < T) T = yy; if (yy > B) B = yy;
+  }
+  if (R < 0) return null;
+  return { x: L / w, y: T / h, w: (R - L + 1) / w, h: (B - T + 1) / h };
+}
+/* Fit artboard to picture: trims the artboard to what shows of the picture */
+function fitBoardToPicture() {
+  if (!origImg) return;
+  const r = pictureBounds();
+  if (!r) { toast('Nothing shows on the artboard to fit to.'); return; }
+  const cr = cropRect();
+  if (Math.abs(r.x - cr.x) < 0.004 && Math.abs(r.y - cr.y) < 0.004 && Math.abs(r.w - cr.w) < 0.008 && Math.abs(r.h - cr.h) < 0.008) { toast('The artboard already fits the picture.'); return; }
+  bakeBoard(r, 'transparent', true);
+  toast('Artboard fitted to the picture: ' + artGeom(1).TW + ' × ' + artGeom(1).TH + ' px', { label: 'Undo', fn: undo });
+}
+/* Fit picture to artboard: the selected picture (or the largest picture placed on the artboard) as large as it
+   fits inside the artboard, in the middle. how: 'fit' shows all of it, 'fill' covers the artboard.
+   layer: only the pictures on that layer. With none given and a Picture layer open in the Photo panel, that one. */
+function fitPictureToBoard(how, layer) {
+  if (layer === undefined && ui.tab === 'photo' && isPictureLayer(ui.layer)) layer = ui.layer;
+  const mine = (o) => o.type === 'image' && (!layer || o.layer === layer);
+  const imgs = doc.objects.filter((o) => mine(o) && !o.hidden);
+  const sel = selectedObjs().filter(mine);
+  const list = sel.length ? sel : imgs.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 1);
+  if (!list.length) { toast('Place a picture first: Object > Image, or open one onto this artboard.'); return; }
+  // one step in the history: the picture and the removed area that comes back under it
+  clearTimeout(histTimer); commitHistory();
+  const cr = cropRect(), bw = cr.w * iw, bh = cr.h * ih;
+  list.forEach((o) => {
+    const s = how === 'fill' ? Math.max(bw / o.w, bh / o.h) : Math.min(bw / o.w, bh / o.h);
+    o.w *= s; o.h *= s; o.rot = 0; o.x = cr.x * iw + (bw - o.w) / 2; o.y = cr.y * ih + (bh - o.h) / 2;
+  });
+  // on the Photo layer the picture fills its new place, so a clear border from Canvas size under it comes back
+  // into the photo and the text art, as when it was placed
+  restoreUnder(list);
+  objChanged({ final: true, list, photo: list.some(isPhotoObj), soon: true, restored: true });
+  toast(how === 'fill' ? 'The picture fills the artboard.' : 'The picture fits inside the artboard.', { label: 'Undo', fn: undo });
 }
 function buildCropBar(bar) {
   const r = doc.photo.ratio || 'free';
@@ -174,21 +379,33 @@ function restoreImage(ver) {
   setupMasks(); maskVer = -1;
   return true;
 }
-/* bake a transform into the photo. M maps old image pixels to new ones: [a, b, c, d, e, f] like canvas setTransform. */
+/* bake a transform into the photo. M maps old image pixels to new ones: [a, b, c, d, e, f] like canvas setTransform.
+   opt.width: a new artboard width, set in the same step, so the views and the panel are made once at that width. */
 function bakeImage(M, nw, nh, opt) {
   opt = opt || {};
   clearTimeout(histTimer); commitHistory();
+  if (opt.width) doc.out.width = opt.width;
   const ck = Math.min(1, 3000 / Math.max(nw, nh));
   const F = M.map((v) => v * ck);
   const c = mk(Math.round(nw * ck), Math.round(nh * ck)), x = c.getContext('2d');
-  if (opt.bg && opt.bg !== 'transparent') { x.fillStyle = opt.bg; x.fillRect(0, 0, c.width, c.height); }
+  if (opt.bg && opt.bg !== 'transparent') {
+    // the color goes only into the new area. Where the old picture is, its own pixels stay, so a clear part of it
+    // (such as a clear border that a picture on the Photo layer brought back) stays clear and can show again.
+    // The place is cleared in whole pixels inside its edge, so the edge has the color under it and no seam.
+    x.fillStyle = opt.bg; x.fillRect(0, 0, c.width, c.height);
+    const xs = [0, F[0] * iw, F[2] * ih, F[0] * iw + F[2] * ih].map((v) => v + F[4]), ys = [0, F[1] * iw, F[3] * ih, F[1] * iw + F[3] * ih].map((v) => v + F[5]);
+    const x0 = Math.ceil(Math.min(...xs) - 1e-6), x1 = Math.floor(Math.max(...xs) + 1e-6), y0 = Math.ceil(Math.min(...ys) - 1e-6), y1 = Math.floor(Math.max(...ys) + 1e-6);
+    if (x1 > x0 && y1 > y0) x.clearRect(x0, y0, x1 - x0, y1 - y0);
+  }
   x.setTransform(F[0], F[1], F[2], F[3], F[4], F[5]); x.drawImage(origImg, 0, 0, iw, ih); x.setTransform(1, 0, 0, 1, 0, 0);
   const P = (px, py) => [F[0] * px + F[2] * py + F[4], F[1] * px + F[3] * py + F[5]], V = (vx, vy) => [F[0] * vx + F[2] * vy, F[1] * vx + F[3] * vy];
-  doc.lines.paths.forEach((p) => p.nodes.forEach((n) => {
+  // the lines of every vector layer move with the picture
+  const allPaths = doc.order.filter((id) => kindOf(id) === 'lines').flatMap(vecPaths);
+  allPaths.forEach((p) => p.nodes.forEach((n) => {
     const [x0, y0] = P(n.x, n.y), [ix0, iy0] = V(n.ix || 0, n.iy || 0), [ox0, oy0] = V(n.ox || 0, n.oy || 0);
     Object.assign(n, { x: x0, y: y0, ix: ix0, iy: iy0, ox: ox0, oy: oy0 }); if (n.w) n.w *= ck;
   }));
-  doc.lines.paths.forEach((p) => { p.width *= ck; if (p.sw) p.sw *= ck; turnFill(p, opt.rot || 0, opt.flip); });
+  allPaths.forEach((p) => { p.width *= ck; if (p.sw) p.sw *= ck; turnFill(p, opt.rot || 0, opt.flip); });
   moveGuides(P);
   doc.objects.forEach((o) => {
     const [cx, cy] = P(o.x + o.w / 2, o.y + o.h / 2);
@@ -205,10 +422,28 @@ function bakeImage(M, nw, nh, opt) {
     if (isFull(doc.photo.crop)) doc.photo.crop = null;
   }
   if (ui.cropDraft) { const d = ui.cropDraft, a = P(d.x * iw, d.y * ih), b = P((d.x + d.w) * iw, (d.y + d.h) * ih); ui.cropDraft = { x: Math.min(a[0], b[0]) / c.width, y: Math.min(a[1], b[1]) / c.height, w: Math.abs(b[0] - a[0]) / c.width, h: Math.abs(b[1] - a[1]) / c.height }; }
+  // so do the part picked for the silhouette and the Liquify strokes (03e-liquify.js)
+  if (doc.photo.silPick) { const q = P(doc.photo.silPick[0] * iw, doc.photo.silPick[1] * ih); doc.photo.silPick = [+(q[0] / c.width).toFixed(5), +(q[1] / c.height).toFixed(5)]; }
+  liqBake(P, c.width, c.height, opt.flip);
   // the removal mask follows the photo
   const oldRem = hasRemoval ? remCanvas : null, oldIw = iw, oldIh = ih;
+  // a clear background leaves the new area clear, as removed. A trim has no new area: the old picture covers the
+  // whole new one (each corner of the new picture falls inside the old one), so nothing is removed. Rounding the
+  // new size can leave a sliver of less than a pixel at an edge kept at the picture's edge: that sliver stays a
+  // clear part of the picture (a PNG), and nothing counts as removed.
+  const det = F[0] * F[3] - F[1] * F[2], onePx = det ? 1 / Math.sqrt(Math.abs(det)) : 0;
+  const covers = (tol) => !!det && [[0, 0], [c.width, 0], [0, c.height], [c.width, c.height]].every(([X, Y]) => {
+    const dx = X - F[4], dy = Y - F[5], px = (F[3] * dx - F[2] * dy) / det, py = (F[0] * dy - F[1] * dx) / det;
+    return px > -tol && py > -tol && px < iw + tol && py < ih + tol;
+  });
+  const covered = opt.bg === 'transparent' && covers(onePx), clearNew = opt.bg === 'transparent' && !covered;
+  const sliver = covered && !covers(0.01 * onePx);
+  // a clear part that a picture brought back (nothing removed now) stays clear in the new picture, so it is a PNG
+  const keepClear = !hasRemoval && !clearNew && !!clearPart(), oldClear = clearIfKnown();
   origImg = c; iw = c.width; ih = c.height;
-  const hasAlpha = opt.bg === 'transparent' || hasRemoval;
+  // the exact size of the new picture (see PHOTO_DEFAULTS), before anything reads the shape of the artboard
+  if (opt.size !== undefined) doc.photo.exactSize = opt.size;
+  const hasAlpha = clearNew || sliver || hasRemoval || keepClear;
   // the file of the new photo is written in the background (see imageURLNow), so turning a big photo stays quick
   const type = hasAlpha ? 'image/png' : 'image/jpeg';
   doc.imageURL = null;
@@ -217,54 +452,86 @@ function bakeImage(M, nw, nh, opt) {
   // old image pixels -> new mask pixels, with q old image pixels per source pixel
   const rx = remCanvas.getContext('2d'), s = master.w / iw;
   const setT = (q) => rx.setTransform(F[0] * s * q, F[1] * s * q, F[2] * s * q, F[3] * s * q, F[4] * s, F[5] * s);
-  if (opt.bg === 'transparent') {
+  if (clearNew) {
     rx.fillStyle = '#fff'; rx.fillRect(0, 0, remCanvas.width, remCanvas.height);
     rx.globalCompositeOperation = 'destination-out'; setT(1); rx.fillRect(0, 0, oldIw, oldIh);
     rx.setTransform(1, 0, 0, 1, 0, 0); rx.globalCompositeOperation = 'source-over'; hasRemoval = true;
   }
   if (oldRem) { setT(oldIw / oldRem.width); rx.drawImage(oldRem, 0, 0); rx.setTransform(1, 0, 0, 1, 0, 0); hasRemoval = true; }
-  storeImage(); snapshotMask();
+  // the pictures on the photo moved with the removed areas, so they still fit each other
+  coverSynced();
+  // every layer mask follows the photo too
+  bakeLayerMasks(F, oldIw, oldIh);
+  const ra = hasRemoval ? alphaOf(remCanvas) : null;
+  storeImage(); snapshotMask(ra);
+  // the clear part of the new picture, when it is known without reading the picture (see clearPart): none when
+  // nothing was clear before and a color fills the new area, or it only turns the picture; the new area alone when
+  // nothing was clear or removed before. Otherwise it is read when it is needed.
+  if (oldClear === null && !clearNew && !sliver) clearKnown(null);
+  else if (oldClear === null && !oldRem && ra) {
+    const a = new Uint8ClampedArray(ra.length); let any = false;
+    for (let i = 0; i < a.length; i++) if (ra[i] >= 128) { a[i] = 255; any = true; }
+    clearKnown(any ? a : null);
+  }
   const st = imgStore.get(imgVer), ver = imgVer;
   st.pending = { c, type };
-  c.toBlob((bl) => {
-    if (!bl || !st.pending) return;
-    const fr = new FileReader();
-    fr.onload = () => { if (!st.pending) return; st.url = fr.result; st.pending = null; if (imgVer === ver) doc.imageURL = fr.result; };
-    fr.readAsDataURL(bl);
-  }, type, 0.92);
-  objVer++; vecVer++;
+  // in a task of its own, so a big picture does not hold up the window (imageURLNow writes it at once when needed)
+  setTimeout(() => {
+    if (!st.pending) return;
+    c.toBlob((bl) => {
+      if (!bl || !st.pending) return;
+      const fr = new FileReader();
+      fr.onload = () => { if (!st.pending) return; st.url = fr.result; st.pending = null; if (imgVer === ver) doc.imageURL = fr.result; };
+      fr.readAsDataURL(bl);
+    }, type, 0.92);
+  }, 0);
+  objVer++; vecBump();
   rebuildPhotoSoon(true); buildAll();
   queueHistory(); statusIdle();
 }
 function rotateImage(dir) {
-  const M = dir > 0 ? [0, 1, -1, 0, ih, 0] : [0, -1, 1, 0, 0, iw];
-  bakeImage(M, ih, iw, { rot: dir > 0 ? 90 : -90 });
+  const M = dir > 0 ? [0, 1, -1, 0, ih, 0] : [0, -1, 1, 0, 0, iw], s = doc.photo.exactSize;
+  bakeImage(M, ih, iw, { rot: dir > 0 ? 90 : -90, size: s ? [s[1], s[0]] : null });
 }
 function flipImage(axis) { bakeImage(axis === 'x' ? [-1, 0, 0, 1, iw, 0] : [1, 0, 0, -1, 0, ih], iw, ih, { flip: axis }); }
 function openCanvasSize() {
+  // the size the picture has now, in its own pixels: the exact size typed for it before, or the photo's size
+  const [pw, ph] = picSize();
+  // the colors for the new area. Two of them can be the same color (white paper), so the choice is kept by its
+  // name, and only the one picked shows as pressed.
+  const AREAS = [['clear', 'Clear', 'transparent'], ['white', 'White', '#ffffff'], ['black', 'Black', '#000000'], ['paper', 'Paper color', doc.out.paper]];
   // on a blank artboard the new area takes the artboard's own color, so the artboard simply grows
-  const st = { w: iw, h: ih, ax: 0.5, ay: 0.5, bg: doc.blank ? doc.blank.bg : 'transparent' };
+  const bg = doc.blank ? doc.blank.bg : 'transparent', first = AREAS.find((a) => sameHex(a[2], bg));
+  const st = { w: Math.round(pw), h: Math.round(ph), ax: 0.5, ay: 0.5, bg, area: first ? first[0] : null };
   openDialog('Canvas size', (body) => {
     body.appendChild(el('p', 'note', 'Add space around the photo, or trim it. Lines, shapes and text stay where they are on the photo. Exports come out at the size you type here; the Width in the Output panel follows it.'));
     const row = el('div', 'row2');
-    row.append(numInput('Width', st.w, (v) => { st.w = Math.round(v); }, { min: 16, unit: 'px' }), numInput('Height', st.h, (v) => { st.h = Math.round(v); }, { min: 16, unit: 'px' }));
+    row.append(...sizeBoxes(st, () => { st.w = Math.round(st.w); st.h = Math.round(st.h); }, { min: 16, unit: 'px' }).nodes);
     body.appendChild(row);
     body.appendChild(el('span', 'lab', 'Photo sits at'));
     const grid = el('div', 'anchor');
     for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Anchor ' + ['top', 'middle', 'bottom'][y] + ' ' + ['left', 'center', 'right'][x]); b.setAttribute('aria-pressed', String(st.ax === x / 2 && st.ay === y / 2)); b.onclick = () => { st.ax = x / 2; st.ay = y / 2; grid.querySelectorAll('button').forEach((q) => q.setAttribute('aria-pressed', String(q === b))); }; grid.appendChild(b); }
     body.appendChild(grid);
     body.appendChild(el('span', 'lab', 'New area'));
-    body.appendChild(optSeg([['transparent', 'Clear'], ['#ffffff', 'White'], ['#000000', 'Black'], [doc.out.paper, 'Paper color']], st.bg, (v) => { st.bg = v; body.querySelectorAll('.seg')[0].querySelectorAll('button').forEach((q, i) => q.setAttribute('aria-pressed', String(['transparent', '#ffffff', '#000000', doc.out.paper][i] === v))); }, 'New area'));
+    const seg = optSeg(AREAS.map((a) => [a[0], a[1]]), st.area, (v) => {
+      st.area = v; st.bg = AREAS.find((a) => a[0] === v)[2];
+      seg.querySelectorAll('button').forEach((q, i) => q.setAttribute('aria-pressed', String(AREAS[i][0] === v)));
+    }, 'New area');
+    body.appendChild(seg);
     const go = optBtn('Change canvas size', () => {
       closeDialog();
-      // the photo is kept at up to 3000 px inside, for speed; the artboard width carries the size you asked for into every export
-      const w0 = doc.out.width, wantW = clamp(Math.round(st.w), 200, 12000);
-      bakeImage([1, 0, 0, 1, (st.w - iw) * st.ax, (st.h - ih) * st.ay], st.w, st.h, { bg: st.bg });
-      doc.out.width = wantW; boardSized = true;
-      if (doc.blank) doc.blank = Object.assign({}, doc.blank, { w: st.w, h: st.h });
-      rebuildPhotoView(); compose(); scheduleText(0); buildPanel(); queueHistory();
+      // the photo is kept at up to 3000 px inside, for speed; the artboard width carries the size you asked for into
+      // every export, and exactSize keeps its exact shape
+      const w0 = doc.out.width, W = Math.round(st.w), H = Math.round(st.h), wantW = clamp(W, 200, 12000);
+      // the size typed is in the picture's own pixels; the photo inside has iw / pw of its pixels to each of them
+      const nw = W * iw / pw, nh = H * ih / ph;
+      // the new width is set in the same step, so the views and the panel are made once
+      bakeImage([1, 0, 0, 1, (nw - iw) * st.ax, (nh - ih) * st.ay], nw, nh, { bg: st.bg, size: [W, H], width: wantW });
+      boardSized = true;
+      if (doc.blank) doc.blank = Object.assign({}, doc.blank, { w: W, h: H });
+      scheduleAllText(0);
       const g = artGeom(1);
-      toast('Canvas is ' + st.w + ' × ' + st.h + ' px. Exports come out at ' + g.TW + ' × ' + g.TH + ' px.');
+      toast('Canvas is ' + W + ' × ' + H + ' px. Exports come out at ' + g.TW + ' × ' + g.TH + ' px.');
       if (w0 !== wantW) setTimeout(() => fixedSizesNote(w0), 4500);
     }, true);
     body.appendChild(go);
@@ -404,7 +671,7 @@ function openNewArtboard() {
       form.appendChild(optSeg(UNITS, st.unit, (v) => { const [pw, ph] = artboardPx(st); st.unit = v; const f = artboardPx(Object.assign({}, st, { w: 1, h: 1 }))[0] || 1; st.w = +(pw / Math.max(1, v === 'px' ? 1 : f)).toFixed(v === 'px' || v === 'cells' ? 0 : 2); st.h = +(ph / Math.max(1, v === 'px' ? 1 : f)).toFixed(v === 'px' || v === 'cells' ? 0 : 2); st.name = null; render(); }, 'Units'));
       const row = el('div', 'row2');
       const unitName = st.unit === 'cells' ? 'cells' : st.unit;
-      row.append(numInput('Width', st.w, (v) => { st.w = v; st.name = null; upd(); }, { min: 1, unit: unitName }), numInput('Height', st.h, (v) => { st.h = v; st.name = null; upd(); }, { min: 1, unit: unitName }));
+      row.append(...sizeBoxes(st, () => { st.name = null; upd(); }, { min: 1, unit: unitName, digits: st.unit === 'px' || st.unit === 'cells' ? 0 : 2 }).nodes);
       if (['in', 'mm', 'cm'].includes(st.unit)) row.appendChild(numInput('Resolution', st.dpi, (v) => { st.dpi = v; upd(); }, { min: 36, max: 1200, unit: 'dpi' }));
       if (st.unit === 'cells') row.appendChild(numInput('Cell size', st.cell, (v) => { st.cell = v; upd(); }, { min: 1, unit: 'px' }));
       form.appendChild(row);
@@ -440,7 +707,8 @@ function createArtboard(st) {
   const name = (st.name || 'Artboard') + ' ' + w + '×' + h;
   return loadImageURL(c.toDataURL('image/png'), name).then(() => {
     doc.sample = null; buildSamples(); freshImage();
-    doc.blank = { bg: st.bg, w, h };
+    // the picture inside is kept at up to 2000 px; the artboard keeps the exact size typed
+    doc.blank = { bg: st.bg, w, h }; doc.photo.exactSize = [w, h];
     doc.out.width = clamp(w, 200, 12000);
     if (st.unit !== 'px' && st.unit !== 'cells') doc.out.dpi = st.dpi;
     if (st.bg !== 'transparent') doc.out.paper = st.bg; else doc.out.transparent = true;
@@ -485,6 +753,7 @@ function openSettings() {
     const sp = sec(body, 'Photos');
     sp.appendChild(makeControl(prefs, T('autoPhoto', 'Set the tones of new photos for text art', { idp: 'pf-' }), () => savePrefs()));
     sp.appendChild(el('span', 'note', 'A new photo gets its black point, white point, midtones and sharpening set for text art. Reset every effect in the Photo panel gives the plain photo back.'));
+    updateSettings(body);
     const s3 = sec(body, 'This computer');
     s3.appendChild(makeControl(prefs, T('gentle', 'Gentle on this computer', { idp: 'pf-' }), () => { doc.out.gentle = !!prefs.gentle; savePrefs(); }));
     s3.appendChild(el('span', 'note', 'Works in shorter bursts with longer rests, so other apps stay fast. Results take a little longer.'));
@@ -508,6 +777,8 @@ function openAbout() {
     const a3 = el('a', 'btn', 'LinkedIn'); a3.href = 'https://www.linkedin.com/in/abilal/'; a3.target = '_blank'; a3.rel = 'noopener';
     const a4 = el('a', 'btn', 'Send feedback'); a4.href = 'https://github.com/datakeen/Sungfluence/issues'; a4.target = '_blank'; a4.rel = 'noopener'; a4.title = 'Report a bug or share an idea on GitHub';
     links.append(a1, a2, a3, a4); body.appendChild(links);
+    // the installed app: the version is right here, so is the way to look for a newer one
+    if (updateBridge()) { const up = optBtn('Check for updates', () => checkForUpdates(true)); up.id = 'aboutUpdates'; links.appendChild(up); }
     body.appendChild(el('p', 'note', 'If you change SungFluence and let people use it over a network, the license asks you to offer them your changed source code too.'));
     const oc = el('div', 'sec about-credits');
     oc.append(el('span', 'sec-t', 'Open-source credits'),
@@ -563,13 +834,18 @@ function openCredits(file) {
 /* Distances in a fade shape are measured in picture heights (see focusDist in the engine). */
 const RTL_TEXT = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 function guideLayer() {
-  if (ui.tab !== 'text' || !doc.text.applied || doc.out.mock !== 'artboard' || ui.cropDraft || !textShown() || ui.compare.on) return null;
+  if (ui.tab !== 'text' || !curText().applied || doc.out.mock !== 'artboard' || ui.cropDraft || !textShown(curTextId()) || ui.compare.on) return null;
   const L = curLayer();
   if (!L || L.hidden || !activeLayers().includes(L)) return null;
   const fade = L.focus && L.focus !== 'none' && ui.open.shape;
   const spiral = L.mode === 'spiral';
-  return fade || spiral ? { L, fade, spiral } : null;
+  // the overall turn of the text, while its settings are open
+  const turn = L.mode !== 'cloud' && turnOn(L) && ui.open.shape;
+  return fade || spiral || turn ? { L, fade, spiral, turn } : null;
 }
+/* The turn handle sits on a circle around the middle of the artboard: straight up is no turn, and it goes round
+   with the overall turn, clockwise for more. */
+function turnDial(g) { return { cx: g.TW / 2, cy: g.TH / 2, r: 0.42 * Math.min(g.W, g.H) }; }
 function fadeFrame(L, g) {
   const a = (L.fa || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
   const cx = g.m + (L.fx ?? 0.5) * g.W, cy = g.m + (L.fy ?? 0.5) * g.H, H = g.H, asp = g.W / g.H;
@@ -612,6 +888,10 @@ function guideHandles(G, g, k) {
     hs.push({ id: 's-start', at: reach(a0, startR), shape: 'round' });
     hs.push({ id: 's-end', at: reach(L.start === 'outside' ? a0 + Math.PI : far, endR) });
   }
+  if (G.turn) {
+    const D = turnDial(g), a = (G.L.turnAngle || 0) * Math.PI / 180;
+    hs.push({ id: 't-turn', at: [D.cx + D.r * Math.sin(a), D.cy - D.r * Math.cos(a)], shape: 'round' });
+  }
   return hs;
 }
 function guideOverlay(g, k) {
@@ -653,13 +933,21 @@ function guideOverlay(g, k) {
     parts.push(line('M' + pts.join('L'), false, 2));
     parts.push('<path d="M' + (ex - tx * hl - ty * hl * 0.7) + ' ' + (ey - ty * hl + tx * hl * 0.7) + 'L' + ex + ' ' + ey + 'L' + (ex - tx * hl + ty * hl * 0.7) + ' ' + (ey - ty * hl - tx * hl * 0.7) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/>');
   }
+  if (G.turn) {
+    const D = turnDial(g), h = guideHandles(G, g, k).find((q) => q.id === 't-turn'), deg = Math.round(G.L.turnAngle || 0);
+    parts.push(line('M' + D.cx + ' ' + D.cy + 'L' + h.at.join(' '), true, 1));
+    parts.push('<circle cx="' + D.cx + '" cy="' + D.cy + '" r="' + u(2.5) + '" fill="' + col + '"/>');
+    // the angle, beside the handle on the side away from the middle
+    const ox = h.at[0] >= D.cx ? 1 : -1;
+    parts.push('<text x="' + (h.at[0] + ox * 10 / k) + '" y="' + (h.at[1] - 8 / k) + '" font-size="' + u(11) + '" font-family="system-ui, sans-serif" font-weight="600" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="' + u(3) + '" paint-order="stroke" text-anchor="' + (ox > 0 ? 'start' : 'end') + '">' + (deg > 0 ? '+' : '') + deg + '°</text>');
+  }
   // lines stay on the artboard; handles may sit just outside it
   const lines = '<defs><clipPath id="guideClip"><rect x="0" y="0" width="' + g.TW + '" height="' + g.TH + '"/></clipPath></defs><g clip-path="url(#guideClip)">' + parts.join('') + '</g>';
   parts.length = 0;
   for (const h of guideHandles(G, g, k)) {
     const [x, y] = h.at;
     if (h.shape === 'dot') parts.push('<circle cx="' + x + '" cy="' + y + '" r="' + u(6) + '" fill="' + col + '" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>Drag to move</title></circle>');
-    else if (h.shape === 'round') parts.push('<circle cx="' + x + '" cy="' + y + '" r="' + u(5) + '" fill="#fff" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"><title>' + (h.id === 's-start' ? 'Drag: where the text starts' : 'Drag to turn') + '</title></circle>');
+    else if (h.shape === 'round') parts.push('<circle cx="' + x + '" cy="' + y + '" r="' + u(5) + '" fill="#fff" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"><title>' + (h.id === 's-start' ? 'Drag: where the text starts' : h.id === 't-turn' ? 'Drag to turn the text. Hold Shift for 15° steps' : 'Drag to turn') + '</title></circle>');
     else { const s = 9 / k; parts.push('<rect x="' + (x - s / 2) + '" y="' + (y - s / 2) + '" width="' + s + '" height="' + s + '" fill="#fff" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"><title>' + ({ 'f-size': 'Drag to change the size', 'f-width': 'Drag to change the width', 'f-soft': 'Drag to change the softness', 's-end': 'Drag: where the text ends' })[h.id] + '</title></rect>'); }
   }
   return '<g class="guide">' + lines + parts.join('') + '</g>';
@@ -683,7 +971,11 @@ function guideMove(p, e) {
   const ax = p.ax + d.off[0], ay = p.ay + d.off[1];
   const fu = (ax - g.m) / g.W, fv = (ay - g.m) / g.H;
   const snap = (deg) => e.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg);
-  if (d.id === 'f-move') { L.fx = +clamp(fu, 0, 1).toFixed(3); L.fy = +clamp(fv, 0, 1).toFixed(3); }
+  if (d.id === 't-turn') {
+    // whole degrees; Shift gives 15° steps, as every other turn does
+    const D = turnDial(g), deg = Math.atan2(ax - D.cx, D.cy - ay) * 180 / Math.PI;
+    L.turnAngle = clamp(snap(deg), -180, 180);
+  } else if (d.id === 'f-move') { L.fx = +clamp(fu, 0, 1).toFixed(3); L.fy = +clamp(fv, 0, 1).toFixed(3); }
   else if (d.id === 's-move') { L.cx = +clamp(fu, 0, 1).toFixed(3); L.cy = +clamp(fv, 0, 1).toFixed(3); }
   else if (d.id.startsWith('f-')) {
     const F = fadeFrame(L, g), [x, y, X, Y] = F.local(ax, ay), fr = L.fr ?? 0.55;
@@ -708,7 +1000,14 @@ function guideMove(p, e) {
     else L.r1 = +clamp(r, Math.max(0.05, (L.r0 || 0) + 0.03), 1).toFixed(3);
     if (d.id === 's-start') L.a0 = snap(ang);
   }
+  // the sliders in the panel follow the handle while it moves
+  (GUIDE_KEYS[d.id] || []).forEach(syncSlider);
   drawOverlay();
   scheduleText(90);
 }
 function guideEnd() { queueHistory(); buildControls(); }
+/* the settings each handle changes, so their sliders can follow a drag */
+const GUIDE_KEYS = { 't-turn': ['turnAngle'], 'f-move': ['fx', 'fy'], 's-move': ['cx', 'cy'], 'f-size': ['fr'], 'f-soft': ['fs'], 'f-width': ['fe'], 'f-turn': ['fa'], 's-start': ['r0', 'r1', 'a0'], 's-end': ['r0', 'r1'] };
+/* moves the panel's slider for key to the value it has now, during a drag on the picture. Only the slider and its
+   number change, so the drag stays quick; the panel is built again when the drag ends. */
+function syncSlider(key) { const i = document.getElementById('c-' + key); if (i && i.__sync) i.__sync(); }

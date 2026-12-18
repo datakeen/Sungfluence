@@ -5,23 +5,35 @@
 const assets = {};
 const assetImgs = new Map();
 function addAsset(url) { const id = 'a' + (uid++) + '-' + Math.random().toString(36).slice(2, 7); assets[id] = url; return id; }
+/* A canvas as a data URL, encoded off the main thread (toBlob), so a large picture does not freeze the window */
+function canvasURL(c, type, q) {
+  return new Promise((res) => c.toBlob((b) => {
+    if (!b) { res(c.toDataURL(type, q)); return; }
+    const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(c.toDataURL(type, q)); fr.readAsDataURL(b);
+  }, type, q));
+}
 function assetImg(id) {
   if (!id || !assets[id]) return null;
   let im = assetImgs.get(id);
   if (!im) {
     im = new Image();
-    im.onload = () => { objVer++; vecVer++; if (doc.objects.some((o) => o.asset === id && o.layer === 'photo')) refreshPhotoObjects(true); else compose(); };
+    im.onload = () => {
+      objVer++; vecBump(activeVecId());
+      if (doc.objects.some((o) => o.asset === id && isPhotoObj(o))) refreshPhotoObjects(true); else compose();
+      // text art that reads a Picture layer with this picture on it reads it again, now that it is in
+      pictureSourcesChanged([...new Set(doc.objects.filter((o) => o.asset === id).map((o) => o.layer))].filter(isPictureLayer));
+    };
     im.src = assets[id]; assetImgs.set(id, im);
   }
   return im;
 }
-const OBJ_NAMES = { rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', text: 'Text', image: 'Image' };
+const OBJ_NAMES = { rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', text: 'Text', image: 'Picture' };
 function defaultInk() {
   const ground = doc.blank && doc.photo.visible ? (doc.blank.bg === 'transparent' ? doc.out.paper : doc.blank.bg) : doc.photo.visible ? '#000000' : doc.out.paper;
   return isDarkHex(ground) ? '#ffffff' : '#111111';
 }
 function newObject(type, over) {
-  const base = { id: uid++, type, layer: ui.objLayer === 'photo' ? 'photo' : 'lines', x: 0, y: 0, w: 100, h: 100, rot: 0, flipX: false, flipY: false,
+  const base = { id: uid++, type, layer: objTarget(), x: 0, y: 0, w: 100, h: 100, rot: 0, flipX: false, flipY: false,
     fill: '#e8a33d', stroke: null, sw: Math.max(2, Math.round(iw / 300)), opacity: 1, radius: 0, sides: ui.shape.sides, points: ui.shape.points, inner: ui.shape.inner, hidden: false };
   if (type === 'text') Object.assign(base, { fill: defaultInk(), text: 'Your text', font: 'condensed', size: Math.max(24, Math.round(Math.min(iw, ih) / 9)), weight: 700, italic: false, align: 'left', lh: 1.1, ls: 0 });
   const o = Object.assign(base, over || {});
@@ -85,13 +97,16 @@ function findObj(id) { return doc.objects.find((o) => o.id === id); }
 /* ---------------- geometry helpers ---------------- */
 function toLocal(o, ix, iy) { const cx = o.x + o.w / 2, cy = o.y + o.h / 2, a = -(o.rot || 0) * Math.PI / 180, dx = ix - cx, dy = iy - cy; return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]; }
 function fromLocal(o, lx, ly) { const cx = o.x + o.w / 2, cy = o.y + o.h / 2, a = (o.rot || 0) * Math.PI / 180; return [cx + lx * Math.cos(a) - ly * Math.sin(a), cy + lx * Math.sin(a) + ly * Math.cos(a)]; }
+/* the top object under a point: layers from the top of the stack down, and within a layer the newest first */
 function hitObject(ix, iy, tol) {
   tol = tol || 0;
-  for (let i = doc.objects.length - 1; i >= 0; i--) {
-    const o = doc.objects[i];
-    if (o.hidden || o.locked || !layerOf(o.layer).visible) continue;
-    const [lx, ly] = toLocal(o, ix, iy);
-    if (Math.abs(lx) <= o.w / 2 + tol && Math.abs(ly) <= o.h / 2 + tol) return o;
+  for (const id of doc.order) {
+    for (let i = doc.objects.length - 1; i >= 0; i--) {
+      const o = doc.objects[i];
+      if (o.layer !== id || o.hidden || o.locked || !objLayerShown(o)) continue;
+      const [lx, ly] = toLocal(o, ix, iy);
+      if (Math.abs(lx) <= o.w / 2 + tol && Math.abs(ly) <= o.h / 2 + tol) return o;
+    }
   }
   return null;
 }
@@ -111,30 +126,43 @@ function handlesOf(o, g, k) {
 
 /* ---------------- updates ---------------- */
 let photoObjRaf = 0;
-/* objects on the photo change what text art reads, so the photo is rebuilt (once per frame while dragging) */
-function refreshPhotoObjects(final) {
+/* objects on the photo change what text art reads, so the photo is rebuilt (once per frame while dragging).
+   soon: a picture placed or fitted in one step is read again in short slices, as after Canvas size, so a big
+   artboard does not freeze the window; a quick copy shows at once. */
+function refreshPhotoObjects(final, soon) {
   cancelAnimationFrame(photoObjRaf);
-  const run = () => { photoSrcCache = null; refreshMaster(); rebuildBase(); rebuildPhotoView(); compose(); if (final && doc.text.applied && !doc.text.locked) scheduleText(); if (final) thumbsSoon(); };
+  if (final && soon && baseSrc) { photoSrcCache = null; refreshMaster(); rebuildPhotoSoon(true); return; }
+  // every text art layer reads the photo; a locked main text art keeps its own copy
+  const run = () => { photoSrcCache = null; refreshMaster(); rebuildBase(); rebuildPhotoView(); compose(); if (final) scheduleAllText(undefined, true); if (final) thumbsSoon(); };
   if (final) run(); else photoObjRaf = requestAnimationFrame(run);
 }
 function objChanged(opt) {
   opt = opt || {};
-  objVer++; vecVer++;
+  objVer++; vecBump(activeVecId());
   const list = opt.list || selectedObjs();
-  if (opt.photo || list.some((o) => o.layer === 'photo')) refreshPhotoObjects(!!opt.final);
-  else compose();
+  // only the Picture layers these objects are on draw again (an empty list, as after a delete: all of them)
+  const pics = list.length ? [...new Set(list.map((o) => o.layer))].filter(isPictureLayer) : null;
+  picBump(pics); picSeen = objVer;
+  // text art that reads one of these Picture layers follows once the change is done
+  if (opt.final && (!pics || pics.length)) pictureSourcesChanged(pics);
+  if (opt.photo || list.some(isPhotoObj)) {
+    // the clear part of the photo follows the pictures that moved, came or went; not while a drag is still on
+    if (opt.final || !drag) followCovers(opt.restored);
+    refreshPhotoObjects(!!opt.final, opt.soon);
+  } else compose();
   if (opt.final) { queueHistory(); buildStack(); if (['photo', 'lines'].includes(ui.tab)) buildPanel(); buildOptbar(); }
 }
-function addObject(o, edit) {
+/* more: more for objChanged, such as soon and restored */
+function addObject(o, edit, more) {
   doc.objects.push(o);
   ui.selObjs = [o.id]; ui.selPath = null;
-  if (o.layer === 'lines' && !doc.lines.visible) doc.lines.visible = true;
-  objChanged({ final: true, list: [o] });
+  if (o.layer !== 'photo' && hasLayer(o.layer) && !layerOf(o.layer).visible) layerOf(o.layer).visible = true;
+  objChanged(Object.assign({ final: true, list: [o] }, more));
   if (edit && o.type === 'text') editText(o);
 }
 function deleteObjects() {
   const sel = selectedObjs(); if (!sel.length) return;
-  const photo = sel.some((o) => o.layer === 'photo');
+  const photo = sel.some(isPhotoObj);
   doc.objects = doc.objects.filter((o) => !ui.selObjs.includes(o.id));
   ui.selObjs = [];
   objChanged({ final: true, photo, list: [] });
@@ -151,15 +179,16 @@ function duplicateObjects() {
 function copyPathsForDrag(paths) {
   const gmap = new Map();
   const copies = paths.map((q) => { const c = clone(q); c.id = uid++; c.traced = false; if (q.group != null) { if (!gmap.has(q.group)) gmap.set(q.group, uid++); c.group = gmap.get(q.group); } return c; });
-  doc.lines.paths.push(...copies); setPathSel(copies.map((q) => q.id));
+  actVec().paths.push(...copies); setPathSel(copies.map((q) => q.id));
   return copies;
 }
 function flipObjects(axis) { const sel = selectedObjs(); sel.forEach((o) => { if (axis === 'x') o.flipX = !o.flipX; else o.flipY = !o.flipY; }); objChanged({ final: true }); }
 /* Everything on the Vector layer at once: the lines and the shapes, text and pictures that sit on it.
    The mirror runs down, or across, the middle of what you see, so the drawing stays in the frame. */
-function flipVectorLayer(axis) {
-  const objs = doc.objects.filter((o) => o.layer !== 'photo');
-  const paths = doc.lines.paths;
+function flipVectorLayer(axis, id) {
+  id = id || activeVecId();
+  const objs = objsOn(id);
+  const paths = vecPaths(id);
   if (!objs.length && !paths.length) { toast('There is nothing on the Vector layer yet. Draw or trace some lines first.'); return; }
   const cr = cropRect();
   const cx = (cr.x + cr.w / 2) * iw, cy = (cr.y + cr.h / 2) * ih;
@@ -173,23 +202,24 @@ function flipVectorLayer(axis) {
     if (axis === 'x') { o.x = X(o.x + o.w); o.flipX = !o.flipX; } else { o.y = Y(o.y + o.h); o.flipY = !o.flipY; }
     if (o.rot) o.rot = -o.rot;
   });
-  objVer++; vecVer++;
-  linesChanged(); compose(); drawOverlay(); buildPanel();
+  objVer++;
+  linesChanged(id); compose(); drawOverlay(); buildPanel();
   toast('Vector layer flipped ' + (axis === 'x' ? 'across' : 'up and down'), { label: 'Undo', fn: undo });
 }
 /* The finished text art, mirrored. The letters come out reversed as well, which is what an iron-on
    T-shirt transfer needs. It is a property of the layer, so every export carries it. */
 function flipTextArt(axis) {
   // before there is text art, the menu item makes it first, as Shuffle and Variations do
-  if (!doc.text.applied) { if (!src) return; applyTextArt(); }
-  if (axis === 'x') doc.text.flipX = !doc.text.flipX; else doc.text.flipY = !doc.text.flipY;
-  const on = axis === 'x' ? doc.text.flipX : doc.text.flipY;
+  if (!curText().applied) { if (!src) return; applyTextArt(); }
+  const T = curText();
+  if (axis === 'x') T.flipX = !T.flipX; else T.flipY = !T.flipY;
+  const on = axis === 'x' ? T.flipX : T.flipY;
   compose(); queueHistory(); scheduleText(0); buildPanel();
   toast('Text art ' + (on ? 'mirrored ' : 'back the right way round, ') + (axis === 'x' ? 'across' : 'up and down'), { label: 'Undo', fn: undo });
 }
 /* The writing of the selected text art layer, mirrored and laid out again (see mirrorText in the engine) */
 function setMirrorWriting(v) {
-  if (!doc.text.applied && src && v !== 'none') applyTextArt();
+  if (!curText().applied && src && v !== 'none') applyTextArt();
   const L = curLayer(); if (!L || (L.mirror || 'none') === v) return;
   L.mirror = v;
   queueHistory(); scheduleText(0); buildPanel();
@@ -209,9 +239,14 @@ function arrangeObjects(how) {
 }
 function moveObjectsToLayer(layer) {
   const sel = selectedObjs(); if (!sel.length) return;
+  // the photo is read again only when an object leaves or joins the main photo
+  const photo = layer === 'photo' || sel.some(isPhotoObj);
+  // the Picture layers the objects leave draw again too
+  picBump([...new Set(sel.map((o) => o.layer))].filter(isPictureLayer));
   sel.forEach((o) => { o.layer = layer; });
-  objChanged({ final: true, photo: true });
-  toast(layer === 'photo' ? 'Moved to the Photo layer. Text art now draws it too.' : 'Moved to the Vector layer.');
+  if (hasLayer(layer) && !layerOf(layer).visible) { layerOf(layer).visible = true; buildStack(); }
+  objChanged({ final: true, photo, list: sel });
+  toast(layer === 'photo' ? 'Moved to the Photo layer. Text art now draws it too.' : layer === 'lines' ? 'Moved to the Vector layer.' : 'Moved to ' + layerName(layer) + '.');
 }
 /* align to the artboard (the crop box) */
 function alignObjects(how) {
@@ -228,7 +263,7 @@ function nudgeObjects(dx, dy) {
   const sel = selectedObjs(), paths = ui.tool === 'select' ? selectedPaths() : [];
   if (!sel.length && !paths.length) return false;
   sel.forEach((o) => { o.x += dx; o.y += dy; });
-  if (paths.length) { paths.forEach((q) => q.nodes.forEach((n) => { n.x += dx; n.y += dy; })); vecVer++; }
+  if (paths.length) { paths.forEach((q) => q.nodes.forEach((n) => { n.x += dx; n.y += dy; })); vecBump(activeVecId()); }
   if (sel.length) objChanged({}); else compose();
   clearTimeout(nudgeObjects.t); nudgeObjects.t = setTimeout(() => { if (paths.length) linesChanged(); if (sel.length) objChanged({ final: true }); }, 350);
   return true;
@@ -266,11 +301,16 @@ function selectDown(p, ix, iy, e) {
   }
   const hit = hitObject(ix, iy, 4 / p.k / imgScale(g));
   if (hit) {
+    // a new pick on a Picture layer makes that layer the active one, so its panel shows the picture
+    if (!e.shiftKey && !ui.selObjs.includes(hit.id) && isPictureLayer(hit.layer) && ui.layer !== hit.layer) selectLayer(hit.layer);
     // dragging a shape that is already part of a selection keeps the selected lines too; a new pick clears them
     const keepPaths = !e.shiftKey && ui.selObjs.includes(hit.id);
     if (e.shiftKey) ui.selObjs = ui.selObjs.includes(hit.id) ? ui.selObjs.filter((id) => id !== hit.id) : ui.selObjs.concat(hit.id);
     else if (!ui.selObjs.includes(hit.id)) ui.selObjs = [hit.id];
     if (!keepPaths) ui.selPath = null;
+    // a new pick on the Photo layer makes it the active one, as a pick on a Picture layer does: the Photo panel and
+    // tab show, and new shapes and text go on it. What was picked stays selected.
+    if (!e.shiftKey && !keepPaths && hit.layer === 'photo' && (ui.layer !== 'photo' || ui.tab !== 'photo')) selectLayer('photo', true);
     let moving = selectedObjs(), paths = selectedPaths(), copied = false;
     if (e.altKey && moving.length) {
       const copies = moving.map((o) => cloneObj(o, 0, 0));
@@ -279,7 +319,7 @@ function selectDown(p, ix, iy, e) {
     }
     drag = { kind: 'objMove', start: [ix, iy], last: [ix, iy], objs: moving, orig: moving.map((o) => [o.x, o.y]), paths, base: nodesOf(paths), pbox: paths.length ? pathsBounds(paths) : null, copied };
   } else {
-    const path = doc.lines.visible ? hitPath(p) : null;
+    const path = actVec().visible ? hitPath(p) : null;
     if (path) {
       // a click picks the whole group, unless you went into the group with a double-click
       if (ui.inGroup != null && path.group !== ui.inGroup) ui.inGroup = null;
@@ -323,7 +363,7 @@ function objDragMove(ix, iy, e, p) {
       [dx, dy] = snapMove(d.objs.length ? d.objs : null, dx, dy, e, p, { box, keys, skipPath: new Set(d.paths) });
     } else if (d.objs.length) [dx, dy] = snapMove(d.objs, dx, dy, e, p);
     d.objs.forEach((o, i) => { o.x = d.orig[i][0] + dx; o.y = d.orig[i][1] + dy; });
-    if (d.paths && d.paths.length) { mapPathsFrom(d.paths, d.base, (x, y) => [x + dx, y + dy]); vecVer++; }
+    if (d.paths && d.paths.length) { mapPathsFrom(d.paths, d.base, (x, y) => [x + dx, y + dy]); vecBump(activeVecId()); }
     d.moved = true;
     if (d.objs.length) objChanged({ list: d.objs }); else compose();
   } else if (d.kind === 'objPathsRotate') {
@@ -339,7 +379,7 @@ function objDragMove(ix, iy, e, p) {
     if (!d.fill0) d.fill0 = d.paths.map((r) => (r.fill && typeof r.fill === 'object' ? clone(r.fill) : null));
     d.paths.forEach((r, i) => { if (d.fill0[i]) { r.fill = clone(d.fill0[i]); turnFill(r, deg); } });
     ui.snapHint = stepped ? { x: cx, y: cy, kind: 'angle', deg, label: 'turned ' + deg + '°' } : null;
-    d.moved = true; vecVer++; compose();
+    d.moved = true; vecBump(activeVecId()); compose();
   } else if (d.kind === 'objPathsScale') {
     const b = d.b0;
     const ax = d.hx > 0 ? b.x : d.hx < 0 ? b.x + b.w : b.x + b.w / 2, ay = d.hy > 0 ? b.y : d.hy < 0 ? b.y + b.h : b.y + b.h / 2;
@@ -347,7 +387,7 @@ function objDragMove(ix, iy, e, p) {
     // corners keep the proportions; Shift lets them go
     if (d.hx && d.hy && !e.shiftKey) { const s2 = Math.max(sx, sy); sx = s2; sy = s2; }
     mapPathsFrom(d.paths, d.base, (x, y) => [ax + (x - ax) * sx, ay + (y - ay) * sy]);
-    d.moved = true; vecVer++; compose();
+    d.moved = true; vecBump(activeVecId()); compose();
   } else if (d.kind === 'objRotate') {
     const o = d.o, a = Math.atan2(iy - (o.y + o.h / 2), ix - (o.x + o.w / 2));
     let r = d.r0 + (a - d.a0) * 180 / Math.PI;
@@ -377,11 +417,11 @@ function objDragEnd(d) {
   if (d.kind === 'marquee') {
     const x0 = Math.min(d.a[0], d.b[0]), x1 = Math.max(d.a[0], d.b[0]), y0 = Math.min(d.a[1], d.b[1]), y1 = Math.max(d.a[1], d.b[1]);
     if (x1 - x0 > 2 && y1 - y0 > 2) {
-      const hits = doc.objects.filter((o) => !o.hidden && layerOf(o.layer).visible && o.x + o.w / 2 >= x0 && o.x + o.w / 2 <= x1 && o.y + o.h / 2 >= y0 && o.y + o.h / 2 <= y1).map((o) => o.id);
+      const hits = doc.objects.filter((o) => !o.hidden && objLayerShown(o) && o.x + o.w / 2 >= x0 && o.x + o.w / 2 <= x1 && o.y + o.h / 2 >= y0 && o.y + o.h / 2 <= y1).map((o) => o.id);
       ui.selObjs = [...new Set(ui.selObjs.concat(hits))];
       // lines and groups whose middle is inside the box
-      if (doc.lines.visible) {
-        const units = pathUnits(doc.lines.paths).concat(doc.lines.paths.filter((q) => !q.hidden && !q.stroke && !pathFillShown(q) && q.group == null).map((q) => [q]));
+      if (actVec().visible) {
+        const units = pathUnits(actVec().paths).concat(actVec().paths.filter((q) => !q.hidden && !q.stroke && !pathFillShown(q) && q.group == null).map((q) => [q]));
         const inBox = units.filter((u) => { const b = pathsBounds(u); return b.x + b.w / 2 >= x0 && b.x + b.w / 2 <= x1 && b.y + b.h / 2 >= y0 && b.y + b.h / 2 <= y1; });
         const ids = expandGroups([].concat(...inBox));
         if (ids.length) setPathSel([...new Set(selectedPathIds().concat(ids))]);
@@ -404,7 +444,7 @@ function hoverCursor(p) {
     const sel = selectedObjs();
     const box = sel.length === 1 ? sel[0] : pathSelBox();
     if (box) { const h = handlesOf(box, artGeom(), p.k).find((q) => Math.hypot(q.ax - p.ax, q.ay - p.ay) < 9 / p.k); if (h) cur = h.rot ? 'grab' : (h.hx * h.hy > 0 ? 'nwse-resize' : h.hx * h.hy < 0 ? 'nesw-resize' : h.hx ? 'ew-resize' : 'ns-resize'); }
-    if (!cur) { const [ix, iy] = toImg(p); if (hitObject(ix, iy) || (doc.lines.visible && hitPath(p))) cur = 'move'; }
+    if (!cur) { const [ix, iy] = toImg(p); if (hitObject(ix, iy) || (actVec().visible && hitPath(p))) cur = 'move'; }
   } else if (ui.tool === 'crop') cur = cropCursor(p);
   wrap.style.cursor = cur;
 }
@@ -413,7 +453,10 @@ function hoverCursor(p) {
 function shapeDown(ix, iy, e) {
   if (ui.shape.kind === 'line') {
     const path = { id: uid++, closed: false, width: newLineWidth(), text: '', traced: false, stroke: defaultInk(), sw: Math.max(2, Math.round(iw / 250)), nodes: [{ x: ix, y: iy, ix: 0, iy: 0, ox: 0, oy: 0 }, { x: ix, y: iy, ix: 0, iy: 0, ox: 0, oy: 0 }] };
-    doc.lines.paths.push(path); ui.selPath = path.id; ui.selObjs = [];
+    // a line goes where the other shapes go (Put on), when that is a vector layer; otherwise to the active one
+    const to = kindOf(objTarget()) === 'lines' ? objTarget() : activeVecId();
+    if (to !== activeVecId() && typeof selectLayer === 'function') selectLayer(to);
+    vecPaths(to).push(path); ui.selPath = path.id; ui.selObjs = [];
     drag = { kind: 'shapeDraw', line: path, start: [ix, iy] };
     return;
   }
@@ -428,7 +471,7 @@ function shapeDrag(ix, iy, e, p) {
   let dx = ix - d.start[0], dy = iy - d.start[1];
   if (d.line) {
     Object.assign(d.line.nodes[1], { x: d.start[0] + dx, y: d.start[1] + dy });
-    vecVer++; compose(); return;
+    vecBump(activeVecId()); compose(); return;
   }
   if (e.shiftKey) { const s = Math.max(Math.abs(dx), Math.abs(dy)); dx = Math.sign(dx || 1) * s; dy = Math.sign(dy || 1) * s; }
   const o = d.o;
@@ -481,7 +524,7 @@ function commitTextEdit() {
   if (!textEdit) return;
   const { o, ta } = textEdit; textEdit = null;
   ta.remove(); delete o._editing;
-  if (!String(o.text).trim()) { doc.objects = doc.objects.filter((q) => q !== o); ui.selObjs = ui.selObjs.filter((id) => id !== o.id); objChanged({ final: true, list: [o], photo: o.layer === 'photo' }); return; }
+  if (!String(o.text).trim()) { doc.objects = doc.objects.filter((q) => q !== o); ui.selObjs = ui.selObjs.filter((id) => id !== o.id); objChanged({ final: true, list: [o], photo: isPhotoObj(o) }); return; }
   measureText(o);
   objChanged({ final: true, list: [o] });
 }
@@ -518,7 +561,7 @@ function stepRepeat() {
     const cc = [gc[0], gc[1] + R.radius];
     for (let i = 1; i < n + 1; i++) { const a = i * 2 * Math.PI / (n + 1); const dx = gc[0] - cc[0], dy = gc[1] - cc[1]; place(cc[0] + dx * Math.cos(a) - dy * Math.sin(a), cc[1] + dx * Math.sin(a) + dy * Math.cos(a), R.turn ? a * 180 / Math.PI : 0, 1, 1); }
   } else if (R.mode === 'path') {
-    const target = findPath(R.path) || doc.lines.paths.find((q) => q !== path);
+    const target = findPath(R.path) || actVec().paths.find((q) => q !== path);
     if (!target) { toast('Draw or trace a line to place copies along.'); return; }
     const pts = pathPoints(target), cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -531,7 +574,7 @@ function stepRepeat() {
       place(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, R.turn ? ang : 0, 1, 1);
     }
   }
-  doc.objects.push(...made); doc.lines.paths.push(...madePaths);
+  doc.objects.push(...made); actVec().paths.push(...madePaths);
   if (made.length) ui.selObjs = objs.map((o) => o.id).concat(made.map((o) => o.id));
   if (madePaths.length) linesChanged();
   objChanged({ final: true, list: objs.concat(made) });
@@ -558,41 +601,160 @@ function selectionToObject() {
 }
 /* A picture placed on the artboard: it fits inside the artboard, whole, and shows in every view.
    opt.layer 'photo' puts it on the Photo layer, where text art draws it too. */
+/* Returns a promise of the new object, or of null when the file is not a picture. opt.layer: the layer it goes on;
+   opt.before(): runs once the picture is read, just before it is placed, and may return the layer id to use. */
 function placeImageFile(file, opt) {
   opt = opt || {};
-  if (!file || !file.type.startsWith('image/')) return;
-  const fr = new FileReader();
-  fr.onload = () => {
-    const im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, 3000 / Math.max(im.naturalWidth, im.naturalHeight));
-      const c = mk(Math.round(im.naturalWidth * k), Math.round(im.naturalHeight * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      const cr = cropRect(), bw = cr.w * iw, bh = cr.h * ih, s = Math.min(bw / c.width, bh / c.height);
-      const over = { asset: addAsset(c.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92)), w: c.width * s, h: c.height * s, fill: null };
-      if (opt.layer) over.layer = opt.layer;
-      const o = newObject('image', over);
-      o.x = cr.x * iw + (bw - o.w) / 2; o.y = cr.y * ih + (bh - o.h) / 2;
-      // make sure it can be seen: its layer on, and the photo shown when it sits on the Photo layer
-      if (o.layer === 'photo') { if (!doc.photo.visible) setView(doc.text.applied ? 'mix' : 'photo'); }
-      else doc.lines.visible = true;
-      // on the Photo layer the picture fills its place: an area removed there (such as the clear border from
-      // Canvas size) comes back under it, or the photo view and text art would still leave that area out
-      if (o.layer === 'photo' && hasRemoval) {
-        const x = remCanvas.getContext('2d'), k = remCanvas.width / iw;
-        x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
-        x.fillRect(o.x * k, o.y * k, o.w * k, o.h * k); x.globalCompositeOperation = 'source-over';
-        hasRemoval = anyAlpha(remCanvas); snapshotMask();
-      }
-      addObject(o); setTool('select'); buildStack();
-      if (o.layer === 'photo') toast('Placed on the Photo layer, fitted to the artboard. Text art draws it too.', { label: 'Undo', fn: undo });
-      else toast('Placed on the Vector layer, fitted to the artboard.', { label: 'Use it in text art', fn: () => { ui.selObjs = [o.id]; moveObjectsToLayer('photo'); if (!doc.photo.visible) setView(doc.text.applied ? 'mix' : 'photo'); } });
+  if (!file || !file.type.startsWith('image/')) return Promise.resolve(null);
+  return new Promise((res) => {
+    const fr = new FileReader();
+    fr.onerror = () => res(null);
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => { toast('That file could not be read as an image.'); res(null); };
+      im.onload = async () => {
+        const k = Math.min(1, 3000 / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = mk(Math.round(im.naturalWidth * k), Math.round(im.naturalHeight * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        // a JPG or PNG that needs no shrinking is kept as it came; any other is encoded off the main thread
+        const url = k === 1 && /^data:image\/(jpeg|png)/.test(fr.result) ? fr.result : await canvasURL(c, file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+        // the stored picture, loaded as assetImg loads it, before it is placed, so the photo is drawn with it once
+        // instead of twice, and as it is drawn when the project opens again
+        const pic = new Image();
+        await new Promise((ok) => { pic.onload = pic.onerror = ok; pic.src = url; });
+        const layer = opt.before ? opt.before() : opt.layer;
+        if (opt.before && !layer) { res(null); return; }
+        res(placePicture(c, url, layer, pic));
+      };
+      im.src = fr.result;
     };
-    im.src = fr.result;
+    fr.readAsDataURL(file);
+  });
+}
+/* a picture (canvas c, stored as the data URL url) placed on a layer, fitted inside the artboard. layer: the layer
+   id, or the one new objects go on. pic: the stored picture already read, when there is one */
+function placePicture(c, url, layer, pic) {
+  const cr = cropRect(), bw = cr.w * iw, bh = cr.h * ih, s = Math.min(bw / c.width, bh / c.height);
+  const over = { asset: addAsset(url), w: c.width * s, h: c.height * s, fill: null };
+  if (pic && pic.complete && pic.naturalWidth) assetImgs.set(over.asset, pic);
+  if (layer) over.layer = layer;
+  const o = newObject('image', over);
+  o.x = cr.x * iw + (bw - o.w) / 2; o.y = cr.y * ih + (bh - o.h) / 2;
+  // make sure it can be seen: its layer on, and the photo shown when it sits on the Photo layer
+  if (isPhotoObj(o)) { if (!doc.photo.visible) setView(anyTextApplied() ? 'mix' : 'photo'); }
+  else if (hasLayer(o.layer)) layerOf(o.layer).visible = true;
+  restoreUnder([o]);
+  addObject(o, false, { soon: true, restored: true }); setTool('select'); buildStack();
+  if (isPhotoObj(o)) toast('Placed on the Photo layer, fitted to the artboard. Text art draws it too.', { label: 'Undo', fn: undo });
+  else if (isPictureLayer(o.layer)) toast('Placed on ' + layerName(o.layer) + ', fitted to the artboard.', { label: 'Undo', fn: undo });
+  else toast('Placed on the Vector layer, fitted to the artboard.', { label: 'Use it in text art', fn: () => { ui.selObjs = [o.id]; moveObjectsToLayer('photo'); if (!doc.photo.visible) setView(anyTextApplied() ? 'mix' : 'photo'); } });
+  return o;
+}
+/* On the Photo layer a picture fills its place: an area removed there (such as the clear border from Canvas size)
+   comes back under it, or the photo view and text art would still leave that area out. Only the main photo has
+   removed areas: a Picture layer leaves them alone. For pictures that are placed, fitted or made to fill the
+   artboard; the caller saves the step, so the picture and the area that comes back are undone together. */
+function restoreUnder(list) {
+  const on = list.filter((o) => isPhotoObj(o) && !o.hidden);
+  if (!on.length || !hasRemoval) return false;
+  const x = remCanvas.getContext('2d'), kx = remCanvas.width / iw, ky = remCanvas.height / ih;
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
+  on.forEach((o) => x.fillRect(o.x * kx, o.y * ky, o.w * kx, o.h * ky));
+  x.globalCompositeOperation = 'source-over';
+  const a = alphaOf(remCanvas);
+  hasRemoval = a.some((v) => v > 8); snapshotMask(a);
+  return true;
+}
+/* The clear part of the photo: pixels that are see-through in the picture itself, such as the clear border from
+   Canvas size or a clear blank artboard. Opening the picture marks them removed (loadImageURL), and a picture on
+   the Photo layer brings them back under it (restoreUnder, followCovers). One value per pixel of the removal mask,
+   255 where clear; null when nothing is clear. Read once for each picture, or given by the code that made the
+   picture and already knows it (clearKnown). */
+let clearMemo = null;
+function clearKnown(a) { clearMemo = { img: origImg, w: master.w, h: master.h, a, c: null }; }
+/* the clear part when it is known without reading the picture; undefined when it is not */
+const clearIfKnown = () => (clearMemo && clearMemo.img === origImg && clearMemo.w === master.w && clearMemo.h === master.h ? clearMemo.a : undefined);
+function clearPart() {
+  if (!origImg || !master) return null;
+  if (clearIfKnown() !== undefined) return clearMemo.a;
+  const w = master.w, h = master.h, x = mk(w, h).getContext('2d', { willReadFrequently: true });
+  x.drawImage(origImg, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
+  let any = false;
+  for (let i = 0; i < a.length; i++) if (d[i * 4 + 3] < 128) { a[i] = 255; any = true; }
+  clearKnown(any ? a : null);
+  return clearMemo.a;
+}
+/* the clear part as a canvas the size of the removal mask, alpha 255 where clear */
+function clearCanvas() {
+  if (!clearPart()) return null;
+  if (!clearMemo.c) { const c = mk(master.w, master.h); c.getContext('2d', { willReadFrequently: true }); putAlpha(c, clearMemo.a); clearMemo.c = c; }
+  return clearMemo.c;
+}
+/* the pictures on the Photo layer, as boxes in the photo's pixels: [x, y, w, h, turn in degrees] */
+const photoCovers = () => doc.objects.filter((o) => isPhotoObj(o) && o.type === 'image' && !o.hidden).map((o) => [o.x, o.y, o.w, o.h, o.rot || 0]);
+let coverDone = { img: null, boxes: [] };
+/* the removal mask fits where the pictures are now: after an undo, when a picture or a project opens, and after a
+   change to the photo itself (bakeImage), which moves the pictures and the removed areas together */
+function coverSynced() { coverDone = { img: origImg, boxes: photoCovers() }; }
+/* the clear part that the boxes on cover and the boxes off do not, as a canvas the size of the removal mask; null
+   when there is none */
+function clearBetween(on, off, clear) {
+  if (!on.length) return null;
+  const w = master.w, h = master.h, c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true });
+  const draw = (boxes) => {
+    x.setTransform(w / iw, 0, 0, h / ih, 0, 0);
+    boxes.forEach(([bx, by, bw, bh, r]) => { x.save(); x.translate(bx + bw / 2, by + bh / 2); if (r) x.rotate(r * Math.PI / 180); x.fillRect(-bw / 2, -bh / 2, bw, bh); x.restore(); });
+    x.setTransform(1, 0, 0, 1, 0, 0);
   };
-  fr.readAsDataURL(file);
+  x.fillStyle = '#fff'; draw(on);
+  x.globalCompositeOperation = 'destination-out'; draw(off);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(clear, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 8) return c;
+  return null;
+}
+/* After a picture on the Photo layer moved, changed size, came or went: the clear part of the photo shows where a
+   picture covers it and stays clear where none does. A clear part that a picture left is removed again, as it is
+   when the picture opens, so Fit picture to artboard after Fill leaves the old clear border clear, not white. A
+   clear part that a picture came over shows it. Only pixels whose cover changed are touched, so areas removed or
+   brought back by hand elsewhere stay as they are. The caller saves the step, so one undo takes back both.
+   restored: restoreUnder just brought back all of the area under the pictures' new places, so only the part they
+   left is looked at. */
+function followCovers(restored) {
+  const boxes = photoCovers(), was = coverDone;
+  coverDone = { img: origImg, boxes };
+  if (was.img !== origImg || JSON.stringify(was.boxes) === JSON.stringify(boxes)) return false;
+  const clear = clearCanvas();
+  if (!clear) return false;
+  const left = clearBetween(was.boxes, boxes, clear), came = restored ? null : clearBetween(boxes, was.boxes, clear);
+  if (!left && !came) return false;
+  const x = remCanvas.getContext('2d');
+  if (left) x.drawImage(left, 0, 0);
+  if (came) { x.globalCompositeOperation = 'destination-out'; x.drawImage(came, 0, 0); x.globalCompositeOperation = 'source-over'; }
+  const a = alphaOf(remCanvas);
+  hasRemoval = a.some((v) => v > 8); snapshotMask(a);
+  return true;
+}
+/* Add layer > Picture: a new Picture layer above the active one, with the chosen picture fitted to the artboard.
+   The layer is made only once a picture is read, so a cancelled or unreadable file leaves no empty layer, and
+   the layer and its picture are one step in the history. */
+function addPictureLayerFromFile(file) {
+  return placeImageFile(file, { before: () => addLayer('photo') }).then((o) => (o ? o.layer : null));
+}
+/* after: runs with the new layer's id once the picture is placed (Double exposure goes on from there) */
+function addPictureLayer(after) {
+  if (!origImg || stackFull()) return;
+  placeInput.newLayer = true; placeInput.after = typeof after === 'function' ? after : null; placeInput.click();
 }
 const placeInput = el('input'); placeInput.type = 'file'; placeInput.accept = 'image/*'; placeInput.hidden = true; document.body.appendChild(placeInput);
-placeInput.onchange = () => { placeImageFile(placeInput.files[0]); placeInput.value = ''; };
+placeInput.onchange = () => {
+  const f = placeInput.files[0], nl = placeInput.newLayer, after = placeInput.after;
+  placeInput.newLayer = false; placeInput.after = null;
+  if (nl) addPictureLayerFromFile(f).then((id) => { if (id && after) after(id); }); else placeImageFile(f);
+  placeInput.value = '';
+};
+// a picker closed without a file must not turn the next Image… into a new layer
+placeInput.addEventListener('cancel', () => { placeInput.newLayer = false; placeInput.after = null; });
 function quickAdd(type, over) {
   const cr = cropRect(), bw = cr.w * iw, bh = cr.h * ih, s = Math.min(bw, bh) / 4;
   const o = newObject(type, Object.assign(type === 'text' ? {} : { w: s, h: s }, over || {}));
@@ -618,7 +780,7 @@ function objectOverlay(g, k) {
   if (!sel.length && !(drag && drag.kind === 'marquee')) return parts.join('');
   sel.forEach((o) => {
     const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => img2art(...fromLocal(o, a * o.w / 2, b * o.h / 2), g));
-    parts.push('<path d="M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z" fill="none" stroke="' + col + '" stroke-width="1.3" vector-effect="non-scaling-stroke"' + (o.layer === 'photo' ? ' stroke-dasharray="5 3"' : '') + '/>');
+    parts.push('<path d="M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z" fill="none" stroke="' + col + '" stroke-width="1.3" vector-effect="non-scaling-stroke"' + (isPhotoObj(o) ? ' stroke-dasharray="5 3"' : '') + '/>');
   });
   if (sel.length === 1 && objTool && !textEdit) {
     const s = 8 / k, hs = handlesOf(sel[0], g, k), top = hs.find((h) => h.hx === 0 && h.hy === -1), rh = hs.find((h) => h.rot);
@@ -663,6 +825,6 @@ function pathSVG(p) {
 /* the group of objects of one layer, mapped onto an artboard of geometry g */
 function objectsSVGGroup(g, layer) {
   const M = imgTransform(g).map(nf);
-  const body = (layer === 'lines' ? pathUnits(doc.lines.paths).map(unitSVG).filter(Boolean) : []).concat(doc.objects.filter((o) => (o.layer === 'photo') === (layer === 'photo') && !o.hidden).map(objectSVG)).join('\n');
+  const body = (kindOf(layer) === 'lines' ? pathUnits(vecPaths(layer)).map(unitSVG).filter(Boolean) : []).concat(objsOn(layer).filter((o) => !o.hidden).map(objectSVG)).join('\n');
   return body ? '<g transform="matrix(' + M.join(' ') + ')">\n' + body + '\n</g>' : '';
 }

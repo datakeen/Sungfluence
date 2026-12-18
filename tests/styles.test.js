@@ -1,4 +1,5 @@
-// Style quality: Word mosaic keeps its sizes within the size range, Halftone draws no blank dots,
+// Style quality: Word mosaic keeps its sizes within the size range, Halftone draws no blank dots and its dots for
+// bright colors follow the fade shape,
 // Text size enlarges every letter evenly, Flow lines never writes upside down, the Text size control
 // shows for every style, no style holds the window for more than about 220 ms while it renders, Spiral stays a
 // round disc with a calm middle, Typewriter limits its overstrikes, and Calligram fills the subject of the photo
@@ -62,6 +63,15 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   check(!ht.some((q) => !String(q.s).trim()), 'no halftone dot is a blank space', ht.filter((q) => !String(q.s).trim()).length + ' blank');
   const htw = await render('halftone', { text: 'LOVE YOU' });
   check(!htw.some((q) => !String(q.s).trim()), 'a halftone of words draws no blank dots either');
+  // the dots for bright colors thin out with the fade shape, as the other dots do: none where the fade has gone,
+  // in the preview and in the full-size drawing that every export reads. They used to fill the whole picture.
+  await render('halftone', { color: 'image', chromaDot: 0.6, focus: 'ellipse', focusDir: 'out', focusAffect: 'density', fr: 0.45, fs: 0.2 });
+  const gone = await A(() => {
+    const S = window.__sungfluence, C = window.Sungfluence, L = S.curLayer();
+    const count = (o) => o.layers[0].items.filter((q) => q.t === 'text' && C.focusWeight(L, q.x / o.W, q.y / o.H, o.W / o.H) < 0.05).length;
+    return [S.out.layers[0].items.length, count(S.out), count(C.render(S.src, S.sceneFor(S.activeLayers(), 1)))];
+  });
+  check(gone[0] > 300 && !gone[1] && !gone[2], 'Halftone with Dots for bright colors and a fade shape: no dot where the fade has gone', gone[1] + ' in the preview, ' + gone[2] + ' at full size, of ' + gone[0]);
 
   // ---- Flow lines: no letter upside down ----
   for (const sm of ['face', 'cat']) {

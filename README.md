@@ -32,7 +32,7 @@ The third freedom is still growing. Each new version is one more step toward it,
 
 ## What it does
 
-SungFluence works with three layers, like a small design app. You choose their order, opacity and blend mode, and the eye on each layer decides what you see.
+SungFluence works with layers, like a design app. Every picture starts with three: Photo, Vector and Text art. Add more Vector and Picture layers, duplicate them, give each a mask, and choose their order, opacity and blend mode. The eye on each layer decides what you see.
 
 - **Photo.** Crop on the canvas with corner and side handles (free or a fixed shape), rotate, flip, and change the canvas size. Adjust brightness, contrast, color, warmth, hue, shadows, highlights, sepia, vignette, grain, posterize, a black and white cut, pixelate, and bulge, pinch or twirl. Remove areas with a magic wand, lasso or brush. Text and shapes placed on the photo become part of it, so text art draws them too.
 - **Vector.** Lines from the pen, pencil or tracing, which text can follow or which can be drawn as strokes. Shapes (rectangle, ellipse, polygon, star, line), text and images. Move, scale, rotate, align, flip, copy and paste. Step and repeat makes copies in a line, a grid, around a circle or along a line. Bulge or pinch the lines.
@@ -69,8 +69,8 @@ Urdu and Arabic text uses the bundled Noto Nastaliq Urdu and Noto Naskh Arabic f
 
 One **Export window** (Ctrl E) lists every format, with its options, the layers to include and the size of the result.
 
-- **Pictures:** PNG, JPG or SVG of the layers you choose, photo and vector as PNG, the vector layer as SVG or PNG, and the edited photo layer.
-- **Text art:** PNG for print or screen, SVG with live text, PDF, vector CMYK PDF and CMYK plates.
+- **Pictures:** PNG, JPG, WebP, TIFF or SVG of the layers you choose, at the artboard size or larger, photo and vector as PNG, the vector layer as SVG or PNG, and the edited photo layer.
+- **Text art:** PNG for print or screen, SVG with live text, PDF, vector CMYK PDF, EPS and CMYK plates.
 - **Print:** 31 paper, photo, poster and clothing sizes or your own, portrait or landscape, the art at any angle, a page margin and any dpi. The Printing help page explains which dpi to use.
 - **Text twins:** any style as plain text, Markdown, an HTML page, terminal colors (16, 256 or full color) or an SVG for README files, at the width and with the characters you choose.
 - **Code:** the art as a string or a comment in 16 programming languages, a `--help` header, or a login message.
@@ -199,7 +199,7 @@ docs/                     help pages (docs/help), the plugin guide, the build gu
 3. **Prepare tones:** each text layer turns the tones into an ink map with contrast, gamma and auto levels, then applies its fade.
 4. **Place glyphs:** the style turns the ink map, or the lines, into a list of glyphs and rectangles.
 5. **Output:** the same list is drawn to the screen and written to SVG, PDF and text, so every export matches the preview.
-6. **Compose:** the three layers are stacked in your order with their opacity and blend mode.
+6. **Compose:** the layers are stacked in your order with their opacity, blend mode and mask.
 
 ## Help
 

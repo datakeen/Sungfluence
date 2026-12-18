@@ -9,7 +9,7 @@ The Text art panel decides which letters are drawn, and how. It runs from the si
 5. **Color**.
 6. **Background**: the paper color.
 7. Four folded sections: **Mirror**, **Shape**, **Finish** and **Tone**.
-8. **Layers**, with **Layer blending** folded at the end.
+8. **Style**, with **Layer blending** folded at the end.
 
 Before text art is applied, the panel shows only the Look section. The style's settings appear once **Apply text art** or a style tile has chosen a style.
 
@@ -23,7 +23,7 @@ A short note sits under many controls. When there is more to say, a small **?** 
 
 **Word cloud** is the first tile, with a small star: it is the signature style of SungFluence, and the first look of **Apply text art**. Before text art is applied, no tile is marked. **Apply text art** starts from a Word cloud that takes its shape from your photo, in the photo's own colors, on warm black paper. A photo that gives no clear shape for it, such as a line drawing or a sunset, starts in the style that suits it best, and a note says so, with a **Word cloud** button. So does a dark subject full of detail, such as the cat, whose eyes and fur a Word cloud on dark paper would lose. A click on the Word cloud tile before you apply gives the signature look on any photo. A click on another tile starts from the same first look (the same words, colors and letter size) in the style you clicked, on white paper.
 
-**Every style** (Shift E), beside the tiles, opens a wall with your own picture and your own words drawn in every style at once, including any extra effects from plugins.
+**Every style** (Shift E), beside the tiles, opens a wall with your own picture and your own words drawn in every style at once, including any extra effects from plugins. Before text art is applied, each tile shows the first look that style starts with, and a click starts the text art with that look.
 
 - Click a tile to use that style. What every style shares, such as the color, the letters and the words, comes with you. The rest starts from that style's own settings, so the tile is close to what you will get.
 - The style you are using now is marked. Type in **Find a style** to narrow the wall down.
@@ -31,7 +31,7 @@ A short note sits under many controls. When there is more to say, a small **?** 
 - Each tile shows the whole picture, so nothing is cut off. Styles that write along the Vector layer need lines: click their tile to trace or draw some.
 - The tiles are drawn a few at a time, so the window stays usable while they fill in. A tile says Drawing until it is ready.
 
-**Recipes** shows every recipe as a small picture of your photo, two to a row. Each one is a complete look: style, paper and colors, sometimes two layers together. Click one, then change anything you like. Your own text is kept, and the tab stays open, so you can try the next one. The first recipe, **Word cloud** with a small star, is the signature look: the Word cloud **Apply text art** gives, in your photo's colors on warm black paper. **Outlined cloud** takes the same kind of shape in dark ink on white, with an orange line around it. A Word cloud picture holds the same words in the same shape as the full-size art, only smaller. The pictures are drawn in quiet moments while the Text art panel is open, and they are kept for your photo and artboard, so the tab opens with them ready.
+**Recipes** shows every recipe as a small picture of your photo, two to a row. Each one is a complete look: style, paper and colors, sometimes two layers together. Click one, then change anything you like. Your own text is kept, and the tab stays open, so you can try the next one. The first recipe, **Word cloud** with a small star, is the signature look: the Word cloud **Apply text art** gives, in your photo's colors on warm black paper. **Outlined cloud** takes the same kind of shape in dark ink on white, with an orange line around it. A Word cloud picture holds the same words in the same shape as the full-size art, only smaller. The pictures are drawn in quiet moments while the Text art panel is open, and they are kept for your photo and artboard, so the tab opens with them ready. Before text art is applied, they are drawn once you open the Recipes tab. A card whose picture is not ready yet shows the recipe's paper with your photo faint on it. The cards in view get their pictures first. A Word cloud or a Word mosaic in view shows a quick picture before the full one.
 
 When the text art follows only the lines of the Vector layer, the Recipes tab offers two quick looks for lines instead: white letters on a dark shirt, or black letters on a light one.
 
@@ -58,7 +58,7 @@ Every style starts with letters big enough to read when the whole picture fits t
 
 ## Color
 
-The color mode (Photo, Ink, Tone, Duotone, Palette and more), **Color strength**, **Fit colors to the paper**, the set of colors for Palette, and **Limit to inks**, which reduces the colors to 2 to 8 inks for screen print. Click any ink chip to choose another color for it. **+ Custom** picks any ink color, and the eyedropper at its end (where your system has one) takes a color from the screen. The swatch your ink matches is marked, and **Custom** is marked only for a color of your own. In Duotone, **From the photo** beside Shadows and Highlights shows the photo's colors for that ink. See [Color modes in detail](#color-modes-in-detail).
+The color mode (Photo, Ink, Tone, Duotone, Palette and more), its inks, and the set of colors for Palette. **More color settings**, under them, holds the finer ones: **Average the color under each letter** and **Color strength** for Photo, **Fit colors to the paper**, and **Limit to inks**, which reduces the colors to 2 to 8 inks for screen print. Its name says (on) while the inks are limited or Fit colors is Off. Click any ink chip to choose another color for it. **+ Custom** picks any ink color, and the eyedropper at its end (where your system has one) takes a color from the screen. The swatch your ink matches is marked, and **Custom** is marked only for a color of your own. In Duotone, **From the photo** beside Shadows and Highlights shows the photo's colors for that ink. See [Color modes in detail](#color-modes-in-detail).
 
 Line text also has **Letters**: **White on dark** sets dark paper and white letters, **Black on light** the other way round. **Printed on**, under Background, then goes back to Auto.
 
@@ -70,7 +70,7 @@ The checkered swatch is **Transparent**. Click it and the artboard shows a check
 
 A new picture starts on white. **Apply text art** starts the signature Word cloud on **Warm black**, the dark swatch, a near-black paper with a little warmth in it, and any other first look on white. A style you pick after that keeps the paper you have: from the signature Word cloud, a Text portrait stays on Warm black until you click **White**. The note under **Printed on** names the swatch you use. **Printed on** reads the paper you have, so the letter colors suit it. The note under the picture says what the art is made for, such as **Made for printing on light paper**, or **Transparent background**. Click it to come back to this section.
 
-**Printed on** says what the art will really be printed on:
+**Printed on**, in the fold **Color code, printed on** under the swatches, says what the art will really be printed on:
 
 - **Auto** (the default) reads the paper color, or the T-shirt color on the T-shirt preview, and says what it found, such as "Auto: your paper reads as light". White, cream and pale colors read as light, black and deep colors as dark, and the middle grays as gray.
 - **Light**, **Gray** and **Dark** set it by hand. Use them when the art is printed on something other than what the preview shows, for example with a transparent background on a dark T-shirt.
@@ -92,11 +92,42 @@ These four sections are folded. Click a name to open it. A section with somethin
 - **Finish**: **Letter fill** fills the letters with the photo, a soft photo, or cuts them out of a sheet; see [Letter fill](#letter-fill). **Letter effect** adds a shadow, an outline or a riso offset, and **Hand-set wobble** moves each letter a little. Under **See-through**, **Letter opacity** and **See-through in light areas** make the letters see-through. The opacity of the whole layer is in **Layer blending**.
 - **Tone**: contrast, brightness and gamma of the tones this layer reads, photo color strength, invert and auto levels. ASCII, Braille and Halftone also have their tone curve here. These change only how this layer reads the picture. The Photo panel changes the picture itself, for every layer.
 
-## Layers
+## Style
 
-Text art can have several layers of its own, drawn one over the other, for example fine Braille under bold words. **+ Add layer** adds one. On each row: the eye shows or hides it, the copy button duplicates it, the arrow moves it up, and the bin deletes it. Click a layer's name to edit it.
+One text art layer can draw several styles, one over the other, for example fine Braille under bold words. **+ Add style** adds one. With one style the section shows only that button and a line on what it does; the list of styles appears once there are two or more, and the section is then called **Styles**. (**Layer > Duplicate the text art style** copies the one style.) On each row: the eye shows or hides it, the copy button duplicates it, the arrow moves it up, and the bin deletes it. Click a style's name to edit it.
 
 Once there are lines on the Vector layer, **Text art uses** appears here. It chooses what the letters follow: the **Photo** (its tones), the **Lines** of the Vector layer, or **Both**. Line text needs lines; trace or draw some in the Vector panel first.
+
+Once there is a Picture layer, **Shape from** and **Colors from** appear here too. See [Double exposure](#double-exposure).
+
+## Double exposure
+
+A double exposure lays two pictures in one: the letters take their shape from one picture and show the other inside them.
+
+**Double exposure**, in the **Text art** menu, does it in one step. Once there is a Picture layer, it is also a button under **Pictures**, below the styles of the Text art panel. It needs a second picture: with none yet, or only Picture layers with no picture on them, it asks you to choose one, and puts it on a new Picture layer. When the text art has more than one style, or a style other than Word cloud, it asks before it replaces them. Then it:
+
+- picks the picture with the clearer subject, such as a face or an animal on a plain ground, to shape the letters, and the other one to show inside them;
+- makes the text art a Word cloud in the shape of that subject, whose letters show the other picture;
+- puts the picture shown in the letters just above the one that shapes them, in **Screen** at 60%, with a soft round mask that fades it out toward the edges.
+
+All of it is one undo step. Change any part afterwards: the style, the words, the layer's opacity, blend and mask.
+
+To choose the pictures yourself, use **Shape from** and **Colors from**, next to the styles. They list the photo and every Picture layer.
+
+- **Shape from** is the picture the letters are laid out from: its tones, its subject, or its see-through parts for **Cutout**. Changing it lays the letters out again.
+- **Colors from** is the picture shown in letters that use the photo's colors or show the photo (**Letters show**). Changing it only colors the letters again, so they stay where they are. It shows when a style uses either.
+
+Each text art layer has its own. If you delete the Picture layer one of them reads, it reads the photo again. A Picture layer is read as it is, without the edits of the Photo panel, and the silhouette is offered only when the shape comes from the photo. Text art that reads a Picture layer cannot be kept while you edit the photo.
+
+## More than one text art layer
+
+**+ Add layer > Text art**, in the layer stack, adds a whole new text art layer, with its own styles, words, mirror, opacity and blend. It starts in the look **Apply text art** picks for your photo, laid out its own way, and keeps the paper you have. Click a text art layer in the stack, and this panel works on it. Changing one text art layer lays out only that one again.
+
+- Drag it in the stack to put it over or under the photo, the vector layers or the other text art.
+- The **...** button on its row duplicates, renames or deletes it. The main text art can be hidden, not deleted.
+- **Photo**, **Mix** and **Text** show or hide every text art layer together.
+- Only the main text art can be kept while you edit the photo. The others always read the photo as it is now.
+- The PNG, WebP, TIFF and HTML exports and the PNG, JPG and SVG of the visible layers draw every text art layer that is shown, in its order. The vector PDFs (PDF for print and the CMYK PDF), the text twins and the code outputs use the text art layer you work on, and the Export window says so.
 
 **Layer blending**, folded at the very end, sets the opacity and blend of the whole Text art layer, moves it up or down the stack, and has **Keep this text art while I edit the photo**.
 
@@ -105,6 +136,14 @@ Once there are lines on the Vector layer, **Text art uses** appears here. It cho
 The **Library** button above any text box opens ready-made words and phrases. Tick as many sets as you like and they are mixed together. Every set has 25 to 40 words and at least 10 phrases.
 
 The sets sit under headings: **Heart and people**, **Spirit and mood**, **Everyday**, **Nature**, **Water and rivers**, **Science and making** and **UN goals**. Click a heading to open or close it. The number beside a heading says how many sets it holds, or how many of them are ticked. **Everyday** holds **Coffee**, which mixes coffee with humor, courage, decency and family: "courage, one cup at a time". **UN goals** has one set for each of the 17 United Nations Sustainable Development Goals, named **SDG 1: No poverty** through **SDG 17: Partnerships for the goals**. The SDG names are the official goal titles. The words and phrases in every set are ordinary English, written for this app, with a few old proverbs and lines from authors of long ago. Characters have headings too: **Letters**, **Numbers** and **Marks and shapes**.
+
+In **Characters**, every ticked set shows its characters as buttons. Three choices above them say what goes into your text:
+
+- **Random mix**: a random string from every ticked set, as long as **Length** says.
+- **All in order**: every character of the ticked sets once, set after set.
+- **Chosen**: the characters you click, in the order you click them. Click one again to let it go, **Choose all** takes a whole set, and **Clear** starts again. Clicking a character switches to Chosen by itself.
+
+**Edit the characters** under the buttons changes the set you are looking at.
 
 Type in **Find a set** to narrow the list. It opens every heading and also searches inside the sets, so looking for "flood" finds the sets that hold it. You can edit any set, add your own, and **Reset** puts a built-in set back as it was. Your own sets show under **My sets**. Your changes stay on this device.
 
@@ -181,9 +220,9 @@ Most styles offer:
 - **Ink**: one color. Pick a swatch, any color, a color from the photo, or (in the desktop app) the eyedropper to take a color from anywhere on screen.
 - **Photo**: each letter takes the photo's color under it. **Average the color under each letter** gives truer color; **Color strength** makes it bolder.
 - **Tone**: one ink, lighter or darker with the photo.
-- **Duotone**: two inks, one for the shadows and one for the highlights.
+- **Duotone**: two inks, one for the shadows and one for the highlights, on light and on dark paper. On dark paper, switching to Duotone moves your ink to Highlights, since the bright parts carry the most letters there. Switching back to **Ink** gives your ink back, even after a change of paper. Two inks you chose keep their places.
 
-**Fit colors to the paper** sits under the colors, in every style and in the plugin styles:
+**Fit colors to the paper** sits under **More color settings**, in every style and in the plugin styles:
 
 - **Gentle** (the default) moves a color that would fade into the paper just far enough that it shows, and keeps its hue. On light paper pale colors get deeper and dark colors stay as they are. On dark paper dark colors get lighter, so the browns of a coffee photo become warm light browns. On gray paper each color moves to the lighter or the darker side, whichever reads better.
 - **Strong** asks for more contrast, for small letters or prints seen from far away.
@@ -199,9 +238,9 @@ A new Spiral is a round disc that stays inside the picture, so its edge is clean
 
 ## Word cloud: filling a shape with words
 
-**Word cloud** packs your words inside a shape. The biggest words go in first, then smaller ones fill the gaps, down to small ones along the edge, so the outline of the shape still reads. The shape is smoothed first, and tiny specks and pinholes in it are left out, so the words and the outline follow the silhouette instead of the grain of the photo. A shape read from the photo is cleaned up more: narrow gaps are closed, so a head stays in one piece, and islands under 2% of the shape are dropped. **Tidy the shape**, on for a new Word cloud that takes its shape from the photo, keeps one clean piece: it stays clear of the edges of the artboard, so its outline closes, holes inside it are filled, and deep bites at its base are filled part of the way. A photo in two tones, such as one made into a silhouette, keeps its exact edge. When the tones of a photo give no clear shape, the words fill an oval over the picture instead, and a note says so. **Leave out small pieces** sets how big a piece of the shape must be to keep its words, as a share of the whole shape; raise it when stray words sit far from the subject. **Margin of paper** keeps a band of paper along every edge of the picture, so a shape that runs off the frame ends inside the page. The signature look also drops small pieces of the shape that touch the edge of the picture, such as a bright window behind a cup, so no island of words floats away from the subject. The words are packed on a grid that is the same at every size of the artboard, so the Fast preview, the Full preview and every export show the same number of words in the same shape. Projects from earlier versions keep their own grid, so they export as they did. The heaviest quarter of your list shares the largest sizes, so no single word takes every big spot.
+**Word cloud** packs your words inside a shape. The biggest words go in first, then smaller ones fill the gaps, down to small ones along the edge, so the outline of the shape still reads. The shape is smoothed first, and tiny specks and pinholes in it are left out, so the words and the outline follow the silhouette instead of the grain of the photo. A shape read from the photo is cleaned up more: narrow gaps are closed, so a head stays in one piece, and islands under 2% of the shape are dropped. **Tidy the shape**, on for a new Word cloud that takes its shape from the photo, keeps one clean piece: it stays clear of the edges of the artboard, so its outline closes, holes inside it are filled, and deep bites at its base are filled part of the way. A photo in two tones, such as one made into a silhouette, keeps its exact edge. When the tones of a photo give no clear shape, the words fill an oval over the picture instead, and a note says so. **Leave out small pieces** sets how big a piece of the shape must be to keep its words, as a share of the whole shape; raise it when stray words sit far from the subject. **Margin of paper** keeps a band of paper along every edge of the picture, so a shape that runs off the frame ends inside the page. The signature look also drops small pieces of the shape that touch the edge of the picture, such as a bright window behind a cup, so no island of words floats away from the subject. The words are packed on a grid that is the same at every size of the artboard, so the Fast preview, the Full preview and every export show the same words in the same places and sizes. Projects from earlier versions keep their own grid, so they export as they did. The heaviest quarter of your list shares the largest sizes, so no single word takes every big spot.
 
-1. **Make the shape.** The easiest way is **Photo**: the dark parts of the picture become the shape (on dark paper, the light parts). **Photo threshold** sets where the line falls, and **Swap the shape and the space around it** uses the other side. **Detailed parts of the photo** takes the sharp, busy parts instead, whatever their tone, so a subject in focus against a soft or plain background becomes the shape; here the threshold is the share of the picture left out. **Apply text art** starts every photo with a clear shape as a Word cloud, the signature style. It picks the shape, the threshold and the colors from your photo for you, on warm black paper: the light parts of a lit subject hold the words, or the dark parts of a plain dark subject on a light ground. Words are turned both ways, so the shape fills closely, and the biggest words go on the brightest parts. The colors come from the photo, lifted where they would sink into the dark paper. **Bigger words** can also go **On the light parts**, which suits a lit subject. For a clean edge, remove the background first (Image → Remove background), then turn on **Clean shape from the photo (silhouette)** right under **Shape**, or use **Image → Make a silhouette from the photo**. It shows when the shape is **Photo** or **Cutout**, in Word cloud and Calligram. You can also use **Cutout** (the part you kept), a **Word**, or a heart, circle or star.
+1. **Make the shape.** The easiest way is **Photo**: the dark parts of the picture become the shape (on dark paper, the light parts). **Photo threshold** sets where the line falls, and **Swap the shape and the space around it** uses the other side. **Photo**, **Subject**, **Word** and **Heart** are buttons; the other shapes are in the **More** list at the end of the row. **Detailed parts of the photo** takes the sharp, busy parts instead, whatever their tone, so a subject in focus against a soft or plain background becomes the shape; here the threshold is the share of the picture left out. **Subject** finds what stands out from the ground around the edge of the picture, by its tone and its detail, which suits a face or an animal; after a cutout it uses the part you kept. **Apply text art** starts every photo with a clear shape as a Word cloud, the signature style. It picks the shape, the threshold and the colors from your photo for you, on warm black paper: the light parts of a lit subject hold the words, or the dark parts of a plain dark subject on a light ground. Words are turned both ways, so the shape fills closely, and the biggest words go on the brightest parts. The colors come from the photo, lifted where they would sink into the dark paper. **Bigger words** can also go **On the light parts**, which suits a lit subject. For a clean edge, remove the background first (Image → Remove background), then turn on **Clean shape from the photo (silhouette)** right under **Shape**, or use **Image → Make a silhouette from the photo**. It shows when the shape is **Photo** or **Cutout**, in Word cloud and Calligram. You can also use **Cutout** (the part you kept), a **Word**, or a heart, circle or star.
 2. **Write your words**, one per line, most important first. Add `: 5` after a word to make it count for more, so it comes out bigger and more often. For example:
 
    ```text
@@ -211,18 +250,23 @@ A new Spiral is a round disc that stays inside the picture, so its edge is clean
    tusk
    ```
 3. **Turn the words.** Open **Shape** and look under **Turn the text**. **Turn each word** has −90°, −45°, 0°, 45°, 90° and 180°; tick several and each word takes one of them at random. **Overall turn** turns everything together, and **Tilt at random** spreads the words a little around that angle. Every word turns on the spot, so the shape stays exactly where it is.
-4. **Bigger words**, under **More Word cloud settings**, decides where the large ones go: everywhere the same, toward the middle of the shape, toward its edge, or on the dark parts of the photo. **How strongly** sets how firmly that is followed.
-5. **Shape outline**, under More at the end of the Word cloud section, draws a smooth line just inside the edge of the shape, in a color of your choice. It is part of the artwork, so every export carries it. Around a ragged shape read from the photo an outline would only trace the noise, so there it is left off, and a note says so. The line grows with the artboard, so it looks the same at any size.
+4. **Bigger words**, under **More Word cloud settings**, decides where the large ones go: everywhere the same, toward the middle of the shape, toward its edge, on the dark parts or on the light parts of the photo. **Toward the middle and the strong tones** follows the photo and the shape at once: **Share of the shape** at 0 puts the big words on the parts of the photo that stand out most from the paper, at 1 in the middle of the shape, and in between it mixes the two. **How strongly** sets how firmly that is followed.
+5. **Outline around each word**, also under **More Word cloud settings**, draws a thin line around every word, behind its letters. **From each word** gives each line a shade of its own word: lighter on dark paper, darker on light paper. **One color** gives every line the color you pick. The smallest words stay plain, so they do not turn into blots. A thin line fits in the gap between the words; a wider one makes the gap wider, so fewer words fit. The canvas, PNG, SVG and PDF all carry it.
+6. **Shape outline**, under More at the end of the Word cloud section, draws a smooth line just inside the edge of the shape, in a color of your choice. It is part of the artwork, so every export carries it. Around a ragged shape read from the photo an outline would only trace the noise, so there it is left off, and a note says so. The line grows with the artboard, so it looks the same at any size.
 
 Whole words are placed, never single letters, so Urdu, Arabic and Persian keep their joined shapes.
 
-**Letter effect → Outline**, in the Finish section, draws every word as an outline instead of solid.
+**Letter effect → Outline**, in the Finish section, draws every word as an outline instead of solid. To keep the words solid and add a line around them, use **Outline around each word** instead.
 
 ### The silhouette
 
 A silhouette makes the photo a clean two-tone picture: one solid shape on a plain background. It sits right under **Shape** in Word cloud and Calligram when the shape is **Photo** or **Cutout**. Turn on **Clean shape from the photo (silhouette)**, or use **Image → Make a silhouette from the photo**.
 
 The split point between light and dark is chosen for you by Otsu's method, a standard way of picking it. **Split point** lets you set it by hand instead. **Close gaps and lose specks** cleans the edge, **Fill the holes inside** closes gaps in the middle, and **Swap which part is the shape** turns it around. While the silhouette is on, the silhouette sets the shape, so **Photo threshold** is hidden. A light part that reaches the edge of the picture, such as a white chest at the bottom, is not a hole: lower **Split point** to take it in.
+
+When the photo has several parts, **Pick the part by clicking** lets you choose the one that becomes the shape: click it on the canvas (every part shows while you choose, and Esc cancels). A click on a dark part keeps that part. A click on a light part makes it the shape instead, so a light cat on dark paper can be picked too; a click on the paper around everything makes the paper the shape, with the parts inside it left open. **Use every part** goes back to all of them. **Split point** and **Swap which part is the shape** are under **More silhouette settings**.
+
+**Trace to a vector outline** (also **Image → Trace the silhouette to a vector outline**) draws the edge of the shape as smooth vector lines on a Vector layer called Silhouette outline, so it stays sharp at any size and in every export. Holes inside the shape get their own lines, and the lines are one group. The line takes a color that shows on your paper. Select the layer to give the outline a fill, a gradient or another line in the Vector panel. Tracing again replaces the outline on that layer.
 
 The silhouette changes the photo itself, so the Photo layer shows the shape too. It is not offered for **Detailed parts of the photo**, because a two-tone photo has no detail left to find.
 
@@ -252,11 +296,17 @@ Urdu and Arabic words stay whole, because their letters join: each word is turne
 - **Angles**: −90°, −45°, 0°, 45°, 90° and 180°. Tick several and each piece takes one of them at random.
 - **Overall turn** turns everything together, from −180° to 180°.
 - **Tilt at random** spreads the pieces a little around that angle, for a hand-set look.
-- **Break lines and words into single letters first** turns each letter on its own instead of the word or line it belongs to.
+- **What turns** chooses the piece that turns, whatever the style sets:
+  - **Pieces** turns what the style sets. That is a letter in ASCII, Braille and Text portrait, a word in Word mosaic, and a whole line in Calligram and Flow lines.
+  - **Letters** turns every letter on its own.
+  - **Words** turns every word as one piece about its middle, so the word still reads.
+  - **Lines** gives every line one angle. Its letters stay where they stand and all lean that way, so the picture keeps its shape.
 
-What counts as a piece depends on the style: a letter in ASCII, Braille and Text portrait, a word in Word mosaic, a whole line in Calligram and Flow lines. Every piece turns about its own middle, so the picture keeps its place.
+Every piece turns about its own middle, so the picture keeps its place.
 
-Turned pieces get room, so they never pile up. A turned letter is made just small enough to fit the room the style gave it, with a little air around it. A turned word or line takes the first angle that has room: the one it drew, the other angles you ticked, then the style's own. Where none has room it tries a little smaller, and a word with no room even then is left out.
+While the Shape section is open and the text turns, a round handle sits on the picture, on a dashed line from the middle. Drag it around to set **Overall turn**. Straight up is no turn, and clockwise turns the text clockwise. Hold Shift to turn in 15° steps. The angle shows beside the handle, the slider follows, and one undo puts it back.
+
+Turned pieces get room, so they never pile up. A turned letter is made just small enough to fit the room the style gave it, with a little air around it. A turned word or line takes the first angle that has room: the one it drew, the other angles you ticked, then the style's own. Where none has room it tries a little smaller, and a word with no room even then is left out. With **What turns** set to **Words**, a word with no room is not left out: it stays as the style set it.
 
 Urdu, Arabic and Persian words are never broken into letters, because their letters join; they turn as whole words.
 
@@ -284,7 +334,9 @@ Two things keep ordinary text safe:
 
 **Marks change the words**, the switch under the text box, turns the whole thing off for that layer. The **?** beside it lists the marks.
 
-In **Text portrait**, a short text, or one with marks, starts each row at a different place in the text. Otherwise the same words would line up from row to row in diagonal stripes. A long text without marks reads on from row to row.
+In **Text portrait**, a text shorter than two rows, or four rows with marks, starts each row at its own place in the text. Otherwise the same words would line up from row to row, in diagonal stripes or in straight columns of spaces. A longer text reads on from row to row, but a row that would start like one of the rows just above it starts at another place. Urdu and Arabic rows work the same way, in whole words from right to left.
+
+The text twins in the Export window can write marked words in Unicode bold and italic letters, which paste as bold and italic anywhere: see [Text twins](output-and-export.md#text-twins).
 
 Urdu, Arabic and Persian words can be marked too: the word keeps its joined letters and comes out bold or colored like any other.
 
@@ -317,3 +369,6 @@ The set runs across the tones of the photo: the first color for the lightest par
 - **Turn the set around** swaps which end the dark parts use.
 - **Steps, with no blending** uses only the colors of the set, with nothing in between, for a poster or screen-print look.
 - **My own colors**, at the end of the list, lets you set each color yourself, from two to eight of them.
+- **Colors run** chooses where the colors go. **Across the tones** is the gradient above. **Left to right**, **Top to bottom** and **From the middle out** lay the set across the page instead: the first color at the left, the top or the middle, the last at the other end. The tones of the photo still show through the size and number of the letters. Colors of the set that are too close to the paper are left out, so no part of the picture fades away only because of where it is.
+
+**Duotone** has the same **Colors run** list under its two colors. Across the page, its first color is where the run starts and its second where it ends, and the two are named for those places, such as **Left** and **Right**.

@@ -24,6 +24,13 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   // before Apply: the button sits in Look, right above the styles
   await A(() => { const S = window.__sungfluence; S.ui.tab = 'text'; S.buildPanel(); });
   check(await A(() => [...document.querySelectorAll('#sec-look .btn')].some((q) => /Apply text art/.test(q.textContent))), 'before Apply, the Apply text art button sits in Look');
+  // before Apply the recipe cards fill in too: each shows its paper at once, then a quick picture
+  await A(() => { const S = window.__sungfluence; S.ui.lookTab = 'recipes'; S.buildPanel(); });
+  const pre0 = await A(() => [...document.querySelectorAll('#recipes canvas')].filter((c) => !c.dataset.ghost).length);
+  let pre = 0; const tp = Date.now();
+  while (Date.now() - tp < 20000 && !pre) { await p.waitForTimeout(150); pre = await A(() => [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.rough || c.dataset.drawn).length); }
+  check(pre0 === 0 && pre > 0, 'before Apply the recipe cards show their paper at once, then pictures, not empty boxes', pre0 + ' empty, then ' + pre + ' pictures');
+  await A(() => { const S = window.__sungfluence; S.ui.lookTab = 'styles'; S.buildPanel(); });
 
   await A(() => window.__sungfluence.applyTextArt()); await wait(p);
   await A(() => { const S = window.__sungfluence; S.setLayerStyle('rows'); S.ui.tab = 'text'; S.ui.lookTab = 'styles'; S.buildPanel(); }); await wait(p);
@@ -101,6 +108,70 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   check([ink.null, ink.near, ink.own].every((o) => o.rows === 1 && o.fits), '+ Custom stays on the swatch row', JSON.stringify(ink));
   check(ink.duo === 0, 'Duotone keeps the photo colors behind a button, so the two inks stay two rows', ink.duo);
 
+  // after any pick one ink choice shows as chosen: a swatch, a color from the photo, or Custom
+  await A(() => { const S = window.__sungfluence; S.curLayer().color = 'ink'; S.curLayer().inkColor = null; S.buildPanel(); });
+  const chosen = () => A(() => { const r = document.querySelector('#sec-color .ink-pick'); return [...r.querySelectorAll('.sw[aria-pressed=true]')].map((q) => q.getAttribute('aria-label')).concat(r.querySelector('.sw-custom.on') ? ['Custom'] : []); });
+  const picks = {};
+  await p.click('#sec-color .ink-sw .sw >> nth=3'); picks.swatch = await chosen();
+  await A(() => { const i = document.getElementById('c-inkColor'); i.value = '#6a2c91'; i.dispatchEvent(new Event('input', { bubbles: true })); }); picks.picking = await chosen();
+  await A(() => document.getElementById('c-inkColor').dispatchEvent(new Event('change', { bubbles: true }))); picks.custom = await chosen();
+  if (await A(() => !!document.querySelector('#sec-color .photo-sw .sw'))) { await p.click('#sec-color .photo-sw .sw >> nth=1'); picks.photo = await chosen(); }
+  await A(() => { const i = document.getElementById('c-inkColor'); i.value = '#c8553d'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }); picks.same = await chosen();
+  check(Object.values(picks).every((l) => l.length === 1) && picks.picking[0] === 'Custom' && picks.custom[0] === 'Custom' && /#c8553d$/.test(picks.same[0]) && !!picks.photo, 'after a swatch, a custom color (while picking and after), a photo color, or a custom color that matches a swatch, one ink choice shows as chosen', JSON.stringify(picks));
+
+  // one Background choice shows as chosen: a paper, the suggested color, + Custom, or Transparent with a quiet ring
+  // on the color under it; on the T-shirt preview, the shirt color
+  const bg = await A(() => {
+    const S = window.__sungfluence, o = S.doc.out, out = {};
+    const look = () => { const r = document.querySelector('#sec-paper .swatches'); return [...r.querySelectorAll('[aria-pressed=true]')].map((q) => q.getAttribute('aria-label').split(',')[0]).concat(r.querySelector('.sw-custom.on') ? ['Custom'] : []).concat(r.querySelector('.sw-under, .sw-custom.under') ? ['ring'] : []); };
+    document.querySelector('#sec-paper .sw-suggest').click(); out.suggested = look();
+    o.paper = '#123456'; S.buildPanel(); out.custom = look();
+    document.getElementById('sw-clear').click(); out.clear = look();
+    document.getElementById('sw-clear').click();
+    o.paper = '#f3efe6'; S.buildPanel(); out.cream = look();
+    o.mock = 'shirt'; o.shirt = '#1b1b1d'; S.buildPanel(); out.shirt = look();
+    o.mock = 'artboard'; o.paper = '#ffffff'; S.buildPanel();
+    return out;
+  });
+  check(bg.suggested.join() === 'Suggested paper' && bg.custom.join() === 'Custom' && bg.clear.join() === 'Transparent background,ring' && bg.cream.join() === 'Cream paper' && bg.shirt.join() === 'Black shirt', 'one Background choice shows as chosen: Suggested, + Custom, Transparent (with a ring on the color under it), a paper, a shirt', JSON.stringify(bg));
+
+  // a setting that shows only while another one is set appears and goes as soon as that one changes
+  const dep = await A(async () => {
+    const S = window.__sungfluence, out = {}, has = (id) => !!document.getElementById(id);
+    // the panel is drawn again right after the change, once the keyboard or the pointer has moved on
+    const tick = () => new Promise((r) => setTimeout(r, 30));
+    const slide = (id, v) => { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
+    S.setLayerStyle('cloud'); Object.assign(S.curLayer(), { wordLine: 0, shapeOutline: 0 }); S.buildPanel();
+    out.before = [has('c-wordLineFrom-l'), has('c-shapeColor')];
+    slide('c-wordLine', 1.5); slide('c-shapeOutline', 4); await tick();
+    out.after = [has('c-wordLineFrom-l'), has('c-shapeColor')];
+    slide('c-wordLine', 0); await tick();
+    out.back = [has('c-wordLineFrom-l'), has('c-shapeColor')];
+    S.setLayerStyle('flow'); Object.assign(S.curLayer(), { weightMod: true, sizeMod: true }); S.buildPanel();
+    out.flow0 = [has('c-weight'), has('c-sizeFloor')];
+    document.getElementById('c-weightMod').click(); document.getElementById('c-sizeMod').click(); await tick();
+    out.flow1 = [has('c-weight'), has('c-sizeFloor')];
+    return out;
+  });
+  check(dep.before.join() === 'false,false' && dep.after.join() === 'true,true' && dep.back.join() === 'false,true', 'Word cloud: Outline color and the shape outline color appear as soon as their outlines are set, and go at 0', JSON.stringify(dep));
+  check(dep.flow0.join() === 'false,true' && dep.flow1.join() === 'true,false', 'Flow lines: one weight shows once Weight follows tone is off, and Smallest size goes with Size follows tone', JSON.stringify(dep));
+  // a number typed in a box, then a click on another control: the setting that now shows appears, and the click is not lost
+  await A(() => { const S = window.__sungfluence; S.setLayerStyle('cloud'); S.curLayer().wordLine = 0; S.buildPanel(); document.getElementById('c-wordLine-n').closest('details').open = true; });
+  await p.fill('#c-wordLine-n', '2');
+  await p.click('#sec-paper .sw >> nth=2'); await p.waitForTimeout(150);
+  const typed = await A(() => ({ line: window.__sungfluence.curLayer().wordLine, paper: window.__sungfluence.doc.out.paper, from: !!document.getElementById('c-wordLineFrom-l') }));
+  check(typed.line === 2 && typed.paper === '#f3efe6' && typed.from, 'a number typed, then a click on a Background swatch: both take, and Outline color appears', JSON.stringify(typed));
+  // the same with the keyboard: after Tab, Outline color appears or goes, and the keyboard is on the slider, the next
+  // control, not lost when the panel is drawn again
+  const tabTo = async (v) => {
+    await A(() => { const S = window.__sungfluence; S.buildPanel(); document.getElementById('c-wordLine-n').closest('details').open = true; });
+    await p.fill('#c-wordLine-n', v); await p.keyboard.press('Tab'); await p.waitForTimeout(150);
+    return A(() => ({ line: window.__sungfluence.curLayer().wordLine, from: !!document.getElementById('c-wordLineFrom-l'), focus: document.activeElement && document.activeElement.id }));
+  };
+  const tab2 = await tabTo('2'), tab0 = await tabTo('0');
+  check(tab2.line === 2 && tab2.from && tab2.focus === 'c-wordLine' && tab0.line === 0 && !tab0.from && tab0.focus === 'c-wordLine', 'a number typed, then Tab: Outline color appears or goes, and the keyboard is on the next control', JSON.stringify([tab2, tab0]));
+  await A(() => { const S = window.__sungfluence; S.doc.out.paper = '#ffffff'; S.setLayerStyle('rows'); S.buildPanel(); }); await wait(p);
+
   // Word cloud: Words come right after the shape; turning sits under Shape
   const cloud = await A(() => {
     const S = window.__sungfluence; S.setLayerStyle('cloud'); S.buildPanel();
@@ -122,10 +193,12 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   const grid = await A(() => { const cards = [...document.querySelectorAll('#recipes .recipe-card')]; const x = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))); return { n: cards.length, cols: x.size, all: window.__sungfluence.RECIPES.length }; });
   check(grid.n === grid.all && grid.cols === 2, 'the Recipes tab shows every recipe in two columns', JSON.stringify(grid));
   const drawn = () => A(() => [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.drawn).length);
+  // a picture so far: the quick rough one or the full one
+  const some = () => A(() => [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.drawn || c.dataset.rough).length);
   let n1 = 0; const t0 = Date.now();
-  while (Date.now() - t0 < 3000) { await p.waitForTimeout(150); n1 = await drawn(); if (n1 >= 3) break; }
+  while (Date.now() - t0 < 3000) { await p.waitForTimeout(150); n1 = await some(); if (n1 >= 3) break; }
   // a new panel in the middle of it: what is drawn shows at once, and the drawing goes on
-  const n2 = await A(() => { window.__sungfluence.buildPanel(); return [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.drawn).length; });
+  const n2 = await A(() => { window.__sungfluence.buildPanel(); return [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.drawn || c.dataset.rough).length; });
   check(n1 > 0 && n2 >= n1, 'a new panel shows the recipe pictures drawn so far at once', n1 + ' then ' + n2);
   let all = 0; const t1 = Date.now();
   while (Date.now() - t1 < 60000) { await p.waitForTimeout(250); all = await drawn(); if (all === grid.all) break; }
@@ -143,7 +216,29 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   // a new artboard width draws new pictures
   await A(() => { const S = window.__sungfluence; S.doc.out.width = 3671; S.buildPanel(); });
   check(await A(() => [...document.querySelectorAll('#recipes canvas')].filter((c) => c.dataset.drawn).length) === 0, 'pictures drawn for another artboard width are not shown');
+  // new pictures: at once each card shows its paper; the cards in view get a quick rough picture first, then the rest
+  const cards = () => A(() => { const pn = document.getElementById('panel').getBoundingClientRect(); return [...document.querySelectorAll('#recipes canvas')].map((c) => { const r = c.getBoundingClientRect(); return (r.bottom > pn.top && r.top < pn.bottom ? 'v' : '-') + (c.dataset.drawn ? 'F' : c.dataset.rough ? 'r' : c.dataset.ghost ? 'g' : '.'); }); });
+  // the panel scrolled so that only the last row of cards is in view
+  await A(() => { const S = window.__sungfluence; S.doc.out.width = 2400; S.buildPanel(); document.getElementById('rt-' + (S.RECIPES.length - 1)).scrollIntoView({ block: 'start' }); });
+  const c0 = await cards();
+  let first = null, c1 = c0; const tq = Date.now();
+  while (Date.now() - tq < 30000) { await p.waitForTimeout(100); c1 = await cards(); if (!first) first = c1.find((x) => /[rF]/.test(x)) || null; if (c1.filter((x) => x[0] === 'v').every((x) => /[rF]/.test(x))) break; }
+  check(c0.every((x) => x[1] === 'g') && c0.some((x) => x[0] === 'v') && first && first[0] === 'v' && c1.filter((x) => x[0] === 'v').every((x) => /[rF]/.test(x)) && c1.some((x) => x[1] !== 'F'), 'new recipe pictures: every card shows its paper at once, and the cards in view get a quick picture first', c0.join(' ') + ' / ' + c1.join(' '));
+  await A(() => { document.getElementById('panel').scrollTop = 0; });
   await A(() => { const S = window.__sungfluence; S.doc.out.width = 1600; S.ui.lookTab = 'styles'; S.buildPanel(); });
+
+  // a slider with the focus steps with the arrow keys while a text object is selected: the object stays put
+  const sl = await A(() => {
+    const S = window.__sungfluence, o = S.newObject('text', { layer: 'lines', x: 200, y: 200, w: 400, h: 90, text: 'Title' });
+    S.addObject(o); S.setTool('select'); S.ui.selObjs = [o.id]; S.buildPanel();
+    const r = [...document.querySelectorAll('#panel input[type=range]')].find((i) => i.offsetParent);
+    if (!r) return null; r.focus(); return { id: r.id, v: r.value, x: o.x, oid: o.id };
+  });
+  if (sl) await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(300);
+  const sl2 = sl && await A((q) => { const S = window.__sungfluence, o = S.doc.objects.find((z) => z.id === q.oid), r = document.getElementById(q.id); return { v: r && r.value, x: o.x, focus: document.activeElement && document.activeElement.id }; }, sl);
+  check(sl && sl2.v !== sl.v && sl2.x === sl.x && sl2.focus === sl.id, 'Right on a slider of a selected text moves the slider (' + (sl && sl.v) + ' to ' + (sl2 && sl2.v) + ') and not the text');
+  await A(() => { const S = window.__sungfluence; S.ui.selObjs = []; S.setTool('hand'); S.buildPanel(); });
 
   console.log('errors', JSON.stringify(errs));
   if (errs.length) fails++;

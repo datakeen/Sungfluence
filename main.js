@@ -1,6 +1,6 @@
 // SungFluence desktop shell. The whole app lives in src/ and runs offline.
 // Copyright (C) 2026 Ahmed Bilal. SPDX-License-Identifier: AGPL-3.0-or-later
-const { app, BrowserWindow, shell, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, Menu, dialog, ipcMain, net } = require('electron');
 const path = require('path');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -173,6 +173,33 @@ function menuFromSpec(spec) {
 ipcMain.on('menu:set', (event, spec) => {
   if (!win || event.sender !== win.webContents) return;
   try { Menu.setApplicationMenu(menuFromSpec(spec)); } catch (e) { console.error('Menu from the page failed', e); }
+});
+
+// The check for a new version. The page asks for it only after the person said yes (Settings > Updates). It reads one
+// fixed file on the website and sends nothing about the person: no id, no cookies, no details of the computer.
+// The session's own User-Agent would name the system, its version, the processor and the app version, so a plain
+// one replaces it.
+// Only the version number, its date and its changelog lines come back to the page.
+const VERSION_URL = 'https://datakeen.github.io/Sungfluence/version.json';
+ipcMain.handle('update:check', async (event) => {
+  if (!win || event.sender !== win.webContents) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    const res = await net.fetch(VERSION_URL, { cache: 'no-store', credentials: 'omit', signal: stop.signal, headers: { Accept: 'application/json', 'User-Agent': 'SungFluence' } });
+    if (!res.ok) return null;
+    const j = JSON.parse((await res.text()).slice(0, 200000));
+    if (!j || typeof j.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(j.version)) return null;
+    return {
+      version: j.version,
+      date: typeof j.date === 'string' ? j.date.slice(0, 10) : '',
+      notes: Array.isArray(j.notes) ? j.notes.filter((s) => typeof s === 'string').slice(0, 60).map((s) => s.slice(0, 600)) : []
+    };
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 app.on('second-instance', () => {

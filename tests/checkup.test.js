@@ -62,8 +62,9 @@ const toastText = (S) => S(() => (document.getElementById('toast').hidden ? '' :
     // the Export window on a phone: the list has room, and the More formats cue hides nothing half way
     await S(() => window.__sungfluence.openExport('png-view')); await p.waitForTimeout(500);
     const ex = await S(() => { const l = document.querySelector('.exp-list'), m = document.querySelector('.exp-more'), d = document.getElementById('dlg').getBoundingClientRect();
-      return { list: Math.round(l.getBoundingClientRect().height), more: m && getComputedStyle(m).backgroundImage === 'none' && getComputedStyle(m).backgroundColor !== 'rgba(0, 0, 0, 0)', dlgBottom: Math.round(d.bottom) }; });
-    check('on a phone the format list is tall enough for several rows', ex.list > 300, JSON.stringify(ex));
+      return { list: Math.round(l.getBoundingClientRect().height), fits: l.scrollHeight - l.clientHeight <= 2, more: m && getComputedStyle(m).backgroundImage === 'none' && getComputedStyle(m).backgroundColor !== 'rgba(0, 0, 0, 0)', dlgBottom: Math.round(d.bottom) }; });
+    // the list has room: tall, or showing every row it holds (the most used formats, with More formats folded)
+    check('on a phone the format list is tall enough for several rows', ex.list > 300 || (ex.fits && ex.list > 200), JSON.stringify(ex));
     check('the More formats cue has a solid background, so no row shows through it', ex.more, JSON.stringify(ex));
     check('on a phone the Export window uses the height of the screen', ex.dlgBottom > 844 - 60, JSON.stringify(ex));
     await p.screenshot({ path: __dirname + '/out/ck4-phone-export.png' });

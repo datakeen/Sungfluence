@@ -27,7 +27,10 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
   // the window
   await p.evaluate(() => window.__sungfluence.runCommand('file.export')); await p.waitForTimeout(300);
   const win = await p.evaluate(() => ({ open: !document.getElementById('dlgScrim').hidden, items: document.querySelectorAll('.exp-item').length, groups: [...document.querySelectorAll('.exp-g')].map((g) => g.textContent).join(',') }));
-  check(win.open && win.items >= 18, 'Export window opens with ' + win.items + ' formats in ' + win.groups);
+  check(win.open && win.items === 4 && win.groups === 'Most used', 'Export window opens on the ' + win.items + ' most used formats: ' + win.groups);
+  await p.click('#expAll'); await p.waitForTimeout(200);
+  const all = await p.evaluate(() => ({ items: document.querySelectorAll('.exp-item').length, groups: [...document.querySelectorAll('.exp-g')].map((g) => g.textContent).join(','), t: document.getElementById('expAll').textContent }));
+  check(all.items >= 18 && all.t === 'Fewer formats', 'More formats opens ' + all.items + ' formats in ' + all.groups);
   await p.click('.exp-item[data-id="txt-ansi"]'); await p.waitForTimeout(200);
   check(await p.evaluate(() => /characters/.test(document.querySelector('.exp-info').textContent)), 'size line: ' + await p.evaluate(() => document.querySelector('.exp-info').textContent));
   await p.screenshot({ path: __dirname + '/out/e1-export-window.png' });
@@ -118,7 +121,7 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
   const JSZip = require(path.resolve(__dirname, '../src/vendor/jszip.min.js'));
   const z = await JSZip.loadAsync(fs.readFileSync(f));
   const pj = JSON.parse(await z.file('project.json').async('string'));
-  check(pj.v === 5 && /^image\./.test(pj.image) && z.file(pj.image) && z.file('preview.png'), 'zip holds project.json (v5), the photo and a preview');
+  check(pj.v === 6 && /^image\./.test(pj.image) && z.file(pj.image) && z.file('preview.png'), 'zip holds project.json (v6), the photo and a preview');
   const before = await p.evaluate(() => ({ n: window.__sungfluence.doc.objects.length, layers: window.__sungfluence.doc.text.layers.length }));
   await p.setInputFiles('#fileInput', __dirname + '/images/drawing.png'); await p.waitForTimeout(1200);
   await p.setInputFiles('#fileInput', f); await wait(p);

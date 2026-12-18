@@ -1,7 +1,8 @@
 // Settings every style shares, judged on the sample cat: the soft fade, Shadow against Riso offset, Outline,
 // the see-through Cut out sheet, turned letters and words with room, a shape word that fits the artboard,
-// short texts with marks that start each row at a new place, the Fit colors note, and the Word cloud recipe's
-// clean shape. Older projects keep their look.
+// Text portrait rows that never line up in columns of spaces or start like a row just above them, in any
+// script and with marks, while a long text reads on, the Fit colors note, and the Word cloud recipe's clean
+// shape. Older projects keep their look.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const { launch } = require('./browser');
 const path = require('path');
@@ -98,7 +99,7 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
     for (let i = 1; i < B.length; i++) { const a = B[i - 1], c = B[i]; if (Math.abs(a.y - c.y) > 0.5) continue; n++; if (c.x - a.x < (a.hw + c.hw) * 0.9) bad++; }
     return n ? bad / n : 1;
   };
-  await use('rows', { turn: 'each', turnSet: [0, 90], letterFill: 'ink' });
+  await use('rows', { turnPieces: 'each', turnSet: [0, 90], letterFill: 'ink' });
   const rowsTurn = await items();
   const angles = [...new Set(rowsTurn.map((q) => Math.round(q.rot * 180 / Math.PI)))].sort((a, b) => a - b);
   check(angles.join() === '0,90', 'Text portrait: both angles are used', angles.join(', '));
@@ -108,7 +109,7 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   check(side.length > 50 && meanSize(side) > meanSize(up) * 0.8, 'Text portrait: turned letters keep their size; the row makes room for them', meanSize(side).toFixed(1) + ' against ' + meanSize(up).toFixed(1) + ' px');
   check(ov < 0.05, 'Text portrait: turned letters do not run into the next letter', (ov * 100).toFixed(1) + '% of neighbors touch');
   await p.locator('#art').screenshot({ path: __dirname + '/out/shared-turn-rows.png' });
-  await use('mosaic', { turn: 'each', turnSet: [0, 90] });
+  await use('mosaic', { turnPieces: 'each', turnSet: [0, 90] });
   const words = await A(() => {
     const L = window.__sungfluence.out.layers[0], C = window.Sungfluence;
     const t = L.items.filter((q) => q.t === 'text').map((q) => { const w = C.measure(q.s, q.size, q.weight || 400, q.font || 'sans') * 0.94, h = q.size * 0.68, c = Math.cos(q.rot || 0), s = Math.sin(q.rot || 0); return { x: q.x, y: q.y, c, s, hw: w / 2, hh: h / 2 }; });
@@ -148,12 +149,111 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
     return { rows: firstRed.length, steps: steps.size };
   });
   check(starts.rows > 20 && starts.steps > starts.rows * 0.3, 'a short text with marks does not line its marked words up in diagonal stripes', starts.steps + ' different steps over ' + starts.rows + ' rows');
-  await use('rows', { text: 'every picture is a story told in letters and every letter keeps a little of the light every picture is a story told in letters and every letter keeps a little of the light', letterFill: 'ink', minInk: -1 });
-  const flowOn = await A(() => {
-    const t = window.__sungfluence.out.layers[0].items.filter((q) => q.t === 'text'), y0 = t[0].y;
-    return t.filter((q) => Math.abs(q.y - y0) < 0.5).map((q) => q.s).join('').slice(0, 12);
-  });
-  check(flowOn === 'EVERYPICTURE', 'a long plain text starts at its beginning and reads on', flowOn);
+  // ---- Text portrait rows never line up ----
+  // the rows of the Text portrait, top to bottom, each with its letters (or right-to-left words) from left to right
+  const ROWS = `(o) => { const it = o.layers[0].items.filter((q) => q.t === 'text'), m = new Map();
+    it.forEach((q) => { const k = Math.round(q.y * 4); if (!m.has(k)) m.set(k, []); m.get(k).push(q); });
+    return [...m.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1].sort((a, b) => a.x - b.x)); }`;
+  // col: in the worst band 0.5 em wide, the share of rows that pass from one word to the next there (2 em clear of
+  // the edges; 4 em for right-to-left rows, whose first word is left out). same: rows that start like one of the
+  // six rows above them, with the same first five letters or words at the same spot; later: like one of the six
+  // rows above those. stacked: rows with over half their letters on the same letter at the same spot in one of
+  // the six rows above them; lag7: the same, in the row 7 above.
+  const rowLook = () => A((ROWS) => {
+    const o = window.__sungfluence.out, it = o.layers[0].items.filter((q) => q.t === 'text');
+    const rtl = /[\u0590-\u08ff]/.test(it.map((q) => q.s).join('')), R = eval(ROWS)(o).filter((r) => r.length > 6);
+    const em = it.reduce((n, q) => n + q.size, 0) / Math.max(1, it.length), bw = em / 2, nb = Math.ceil(o.W / bw) + 1, edge = Math.ceil((rtl ? 4 : 2) * em / bw);
+    const gap = new Float32Array(nb), seen = new Float32Array(nb);
+    R.forEach((r) => {
+      const g = new Uint8Array(nb), s = new Uint8Array(nb);
+      for (let i = 1; i < r.length; i++) {
+        const a = r[i - 1], b = r[i];
+        if (b.x - a.x > 4 * em) continue;
+        for (let x = Math.floor(a.x / bw); x <= Math.floor(b.x / bw); x++) s[x] = 1;
+        if (b.wd === undefined || b.wd !== a.wd) g[Math.max(0, Math.floor((b.x - 0.3 * b.size) / bw))] = 1;
+      }
+      for (let x = 0; x < nb; x++) { gap[x] += g[x] && s[x] ? 1 : 0; seen[x] += s[x]; }
+    });
+    let col = 0;
+    for (let x = edge; x < nb - edge; x++) if (seen[x] >= R.length * 0.3) col = Math.max(col, gap[x] / seen[x]);
+    const st = R.map((r) => { const q = rtl ? r.slice().reverse() : r; return { s: q.slice(0, 5).map((z) => z.s).join('|'), x: q[0].x }; });
+    let same = 0, later = 0, stacked = 0, lag7 = 0;
+    const alike = (a, b) => a.s === b.s && Math.abs(a.x - b.x) < 0.2 * em;
+    st.forEach((a, i) => {
+      if (st.slice(Math.max(0, i - 6), i).some((b) => alike(a, b))) same++;
+      else if (st.slice(Math.max(0, i - 12), Math.max(0, i - 6)).some((b) => alike(a, b))) later++;
+    });
+    const at = R.map((r) => { const m = new Map(); r.forEach((q) => m.set(Math.round(q.x / (0.1 * em)), q.s)); return m; });
+    // row i stands over the row d above it: over half of its letters are the same letter at the same spot
+    const over = (i, d) => R[i].filter((q) => { const k = Math.round(q.x / (0.1 * em)); return [k - 1, k, k + 1].some((j) => at[i - d].get(j) === q.s); }).length > R[i].length / 2;
+    R.forEach((r, i) => {
+      for (let d = 1; d <= 6 && d <= i; d++) if (over(i, d)) { stacked++; break; }
+      if (i >= 7 && over(i, 7)) lag7++;
+    });
+    return { rows: R.length, col: +col.toFixed(2), same, later, stacked, lag7, words: [...new Set(it.map((q) => q.s))] };
+  }, ROWS);
+  // a short text in a monospace font: rows that each began with a whole word lined the gaps up into columns
+  // wherever the text came round again
+  await use('rows', { text: 'RHYTHM SOUL MELODY GROOVE VINYL ECHO TEMPO HARMONY', size: 12, font: 'mono' });
+  const mono = await rowLook();
+  check(mono.rows > 100 && mono.col < 0.5, 'a short text in a monospace font leaves no column of spaces down the rows', 'at most ' + mono.col + ' of the rows pass between two words in one place');
+  check(mono.same === 0, 'no row of it starts like one of the six rows above it', mono.same + ' rows do');
+  await use('rows', { text: '**RHYTHM** soul *MELODY* groove ^VINYL^ echo TEMPO harmony', size: 12 });
+  const marked = await rowLook();
+  check(marked.col < 0.5 && marked.same === 0, 'a short text with marks: no column of spaces, and no row starts like one of the six rows above it', marked.col + ', ' + marked.same + ' rows');
+  // the first text of a Text portrait has EVERY twice: a row that starts at one of them and a row just above
+  // that starts at the other begin alike
+  await use('rows', { minInk: -1 });
+  const first = await rowLook();
+  check(first.rows > 40 && first.col < 0.5 && first.same === 0, 'the first text, with a word that comes twice: no column of spaces, and no row starts like one of the six rows above it', first.col + ', ' + first.same + ' rows');
+  // a text of three letters has too few places to start from: each row starts as far as it can from the rows
+  // above. Rows that each kept clear of only the two rows above started like one of the six above a quarter of
+  // the time, and over half of them stood on one of those rows. Three letters leave too little room for twelve
+  // rows, so a few rows still start close to one of the six above, but they do not stand on it.
+  await use('rows', { text: 'ABC', size: 14, font: 'mono', minInk: -1 });
+  const abc = await rowLook();
+  check(abc.rows > 40 && abc.same <= abc.rows * 0.2 && abc.stacked <= abc.rows * 0.1, 'a text of three letters in a monospace font: few rows start like one of the six rows above them, or stand over one', abc.same + ' and ' + abc.stacked + ' of ' + abc.rows + ' rows');
+  // a word typed five times is a text of that word alone. Rows that could start only at the start of a letter had
+  // the five places of LOVE, too few for rows that keep clear of the six rows above them: whole LOVE blocks stood
+  // above each other, with straight columns of spaces between them. Rows that kept as far as they could from the
+  // six rows above them came back to where the row 7 above started, row after row.
+  await use('rows', { text: 'LOVE LOVE LOVE LOVE LOVE', size: 12, font: 'mono', minInk: -1 });
+  const love = await rowLook();
+  check(love.rows > 40 && love.same <= love.rows * 0.15 && love.stacked <= love.rows * 0.1, 'a word typed five times in a monospace font: few rows start like one of the six rows above them, or stand over one', love.same + ' and ' + love.stacked + ' of ' + love.rows + ' rows');
+  check(love.lag7 <= love.rows * 0.15, 'and few rows stand over the row 7 above them', love.lag7 + ' of ' + love.rows + ' rows');
+  // the hearts text of showcase 08, 34 letters with marks: rows that kept clear of the six rows above them came back
+  // to where one of the rows above those started, and repeated it a few rows down
+  await use('rows', { text: '^[♥]{hotpink}^ **CURIOUS** ^[♥]{hotpink}^ *soft* ^[♥]{hotpink}^ **BRAVE** ^[♥]{hotpink}^ *sleepy*', size: 8, minInk: -1 });
+  const hearts = await rowLook();
+  check(hearts.rows > 100 && hearts.col < 0.5 && hearts.same === 0 && hearts.later <= hearts.rows * 0.1, 'the hearts text of showcase 08: no column of spaces, and few rows start like one of the twelve rows above them', hearts.col + ', ' + hearts.same + ' and ' + hearts.later + ' of ' + hearts.rows + ' rows');
+  const URDU = 'خودی کو کر بلند اتنا کہ ہر تقدیر سے پہلے خدا بندے سے خود پوچھے بتا تیری رضا کیا ہے';
+  await use('rows', { text: URDU, size: 14 });
+  const ur = await rowLook(), urWords = new Set(URDU.split(' '));
+  check(ur.rows > 40 && ur.col < 0.6 && ur.same === 0 && ur.words.every((w) => urWords.has(w)), 'Urdu rows run right to left in whole words, with no column of spaces and no row that starts like one just above it', ur.col + ', ' + ur.same + ' rows, ' + ur.words.length + ' different words');
+  // the music words of showcase 12, a text shorter than two rows: read on from row to row, every fourth row
+  // started a letter or two from where the row four above it started, and the words ran down in stripes
+  const T12 = 'RHYTHM SOUL MELODY GROOVE VINYL ECHO TEMPO HARMONY BASS LINE BACKBEAT FALSETTO CHORUS JAZZ SWING BLUES FUNK DISCO VERSE BRIDGE ENCORE';
+  await use('rows', { text: T12, size: 12, leading: 0.8, letterFill: 'ink', minInk: -1 });
+  const t12 = await A(([ROWS, T12]) => {
+    const R = eval(ROWS)(window.__sungfluence.out), txt = T12.replace(/\s+/g, ''), n = txt.length, loop = txt + txt + txt;
+    // where each row starts in the text: the place of its first 12 letters
+    const at = R.map((r) => loop.indexOf(r.slice(0, 12).map((q) => q.s).join('')));
+    let near = n;
+    for (let i = 0; i < at.length; i++) for (let k = 1; k <= 6 && i + k < at.length; k++) { const d = Math.abs(at[i] % n - at[i + k] % n); near = Math.min(near, d, n - d); }
+    return { rows: at.length, found: at.filter((v) => v >= 0).length, near };
+  }, [ROWS, T12]);
+  check(t12.rows > 100 && t12.found === t12.rows && t12.near >= 3, 'the music words of showcase 12: no row starts within two letters of where one of the six rows above it started', 'the nearest are ' + t12.near + ' letters apart');
+  // a long text, more than two rows: each row picks up where the row above it stopped, and after the last word
+  // the text comes round to its start
+  const LONG = 'every picture is a story told in letters and every letter keeps a little of the light. a long text reads like a page in a book: each row picks up the words where the row above it stopped, so the whole of it can be read from the top of the picture to the bottom in the order it was written. only when the last word is reached does the text come round to its start again, many rows further down. a short text is set another way: it would come back to the same words every few rows, so each of its rows starts at a place of its own.';
+  await use('rows', { text: LONG, letterFill: 'ink', minInk: -1 });
+  const flowOn = await A(([ROWS, LONG]) => {
+    const R = eval(ROWS)(window.__sungfluence.out), txt = LONG.toUpperCase().replace(/\s+/g, ''), loop = txt + txt;
+    let at = 0, on = true;
+    for (const r of R.slice(0, 4)) { const s = r.map((q) => q.s).join(''); if (loop.slice(at, at + s.length) !== s) on = false; at = (at + s.length) % txt.length; }
+    return { first: R[0].map((q) => q.s).join('').slice(0, 12), on };
+  }, [ROWS, LONG]);
+  check(flowOn.first === 'EVERYPICTURE' && flowOn.on, 'a long plain text starts at its beginning and reads on from row to row', flowOn.first + (flowOn.on ? ', reads on' : ', does not read on'));
 
   // ---- Fit colors: a word when it changes nothing ----
   await use('rows', { colorFit: 'strong' });

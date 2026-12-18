@@ -53,7 +53,8 @@ const words = () => {
     await p.click('#cta button'); await wait(p); await p.waitForTimeout(1500); await wait(p);
     const first = await p.evaluate(() => { const S = window.__sungfluence, L = S.curLayer(); return { mode: L.mode, paper: S.doc.out.paper, color: L.color, textScale: L.textScale, words: L.words, maskSource: L.maskSource, view: S.ui.view }; });
     check(first.mode === 'cloud' && first.paper === PAPER && first.color === 'image' && first.maskSource === 'image' && first.view === 'text', 'Apply text art makes a Word cloud shaped by the photo, in its colors, on warm black paper', JSON.stringify(first));
-    check(first.textScale === 1 && /^family\nlove\nhome/.test(first.words || ''), 'at the usual text size, with the family words', first.textScale + ', ' + String(first.words).slice(0, 30).replace(/\n/g, ' '));
+    // the coffee sample has a word set of its own in the library, and its first look uses it
+    check(first.textScale === 1 && /^espresso\ncrema\ndark roast/.test(first.words || ''), 'at the usual text size, with the words of the Coffee set', first.textScale + ', ' + String(first.words).slice(0, 30).replace(/\n/g, ' '));
     const w = await p.evaluate(words);
     check(w.n > 250 && !w.fellBack && w.lum > 0.35 && w.chroma > 0.08, 'the coffee cloud: many words in the shape of the cup, light enough and warm enough to read on the dark paper', JSON.stringify(w));
     await p.screenshot({ path: __dirname + '/out/flagship-start.png' });

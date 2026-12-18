@@ -77,6 +77,12 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
   const ink = await A(() => window.__sungfluence.curLayer().inkColor);
   check(ink === '#f2efe6' && /so it shows on this paper/.test(await A(() => document.getElementById('toast').textContent)), 'with Fit colors Off, black paper turns navy ink light, and says so: ' + ink);
   await p.screenshot({ path: __dirname + '/out/o2-paper-black.png' });
+  // an ink that already shows on the new paper stays, here the gold Highlights ink of Duotone, and nothing is said
+  await A(() => { const S = window.__sungfluence; S.doc.out.paper = '#f3efe6'; Object.assign(S.curLayer(), { color: 'duotone', colorRun: 'tone', inkColor: '#14213d', inkColor2: '#e8a33d', colorFit: 'off' }); S.buildPanel(); document.getElementById('toast').hidden = true; });
+  await p.click('button[aria-label="Warm black paper"]'); await wait(p);
+  const shows = await A(() => { const L = window.__sungfluence.curLayer(), t = document.getElementById('toast'); return [L.inkColor, L.inkColor2, t.hidden ? '' : t.textContent]; });
+  check(shows[0] === '#14213d' && shows[1] === '#e8a33d' && !/so it shows/.test(shows[2]), 'with Fit colors Off, black paper keeps a gold Highlights ink that shows on it, and says nothing: ' + shows.slice(0, 2).join(', '));
+  await A(() => { const S = window.__sungfluence; Object.assign(S.curLayer(), { color: 'ink', inkColor: '#f2efe6', inkColor2: null }); S.buildPanel(); S.scheduleText(0); }); await wait(p);
   await p.click('#zoomIn'); await p.waitForTimeout(400);
   check((await A(() => document.getElementById('zoomPct').textContent)).includes('%'), 'zoom works on the Paper preview');
   await p.click('#zoomFit');

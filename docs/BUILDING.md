@@ -69,12 +69,18 @@ Public repositories can use GitHub Actions for free. Private repositories get a 
 The workflow `.github/workflows/web.yml` publishes the website and the web app to GitHub Pages on every push to `main`. It runs `npm run build` (the app in `src/`), then `npm run site`, which writes `pages/`:
 
 - the website from `site/` at the root, with `404.html` for any missing address,
+- the short guide pages, such as `photo-to-word-cloud.html`, each from a file in `site/guides/` put into the frame `site/guides/_page.html`,
 - the web app, a copy of `src/`, under `try/`,
+- `sitemap.xml` and `robots.txt`. The sitemap lists the web app and every page with a canonical address, so a new guide page is listed by itself,
 - a `sw.js` at the root that clears the offline copy of the old web app, which used to live at the root.
 
 In your repository, open **Settings → Pages** and under **Build and deployment → Source** choose **GitHub Actions**. The next push, or **Actions → Web app → Run workflow**, publishes the website at `https://YOUR-NAME.github.io/REPOSITORY/` and the app at `https://YOUR-NAME.github.io/REPOSITORY/try/`. For another address, set `SITE_BASE` (the path, such as `/REPOSITORY/`) and `SITE_URL` (the full address) in the workflow.
 
 To try the site on your computer: `npm run build`, then `node scripts/site.js --serve`, and open http://localhost:8090/Sungfluence/. The pictures on the website are drawn by the app itself: after a change to how a style looks, run `npm run site:images` and commit the new files in `site/img`. `npm run test:site` checks the site.
+
+To add a guide page, copy a file in `site/guides/` and change its title, description, link name and order in the comment at the top, and its text. Draw its example with the app: add a line to `GUIDES` in `scripts/site-images.js` and run `node scripts/site-images.js guides`. The home page footer and the other guides link to it on their own.
+
+To list the site in Google Search Console or Bing Webmaster Tools, put the verification file they give you in `site/` (it is copied as it is), publish, and then submit `https://YOUR-NAME.github.io/REPOSITORY/sitemap.xml`.
 
 ## When something goes wrong
 

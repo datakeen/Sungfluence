@@ -2,13 +2,13 @@
 
 The Vector layer holds lines and shapes. Lines are the paths that [Line text](styles.md#line-text) writes along; they can also be drawn as strokes.
 
-The panel runs in this order: **Trace from the photo**, **Draw your own**, **Add shapes and text**, **Lines** (or **Selected** when a line is picked), **Bend lines**, and **Layer blending**, folded at the end, with the layer's opacity, blend mode and place in the stack.
+The panel runs in this order: **Trace from the photo**, **Draw your own**, **Add shapes and text**, **Lines** (or **Selected** when a line is picked), **Bend lines**, and **Layer blending**, folded at the end, with the layer's opacity, blend mode and place in the stack. With more than one vector layer, the panel works on the one you clicked in the layer stack, and its name shows at the top. Text art follows the lines of the main Vector layer only.
 
 ## Add shapes and text
 
 Text, rectangle, ellipse, polygon, star and image. They appear in the middle of the picture; move them with the Select tool (V).
 
-With an object selected, the panel shows its settings: size, weight, italic, alignment, line height and letter spacing for text; round corners, sides, points and inner size for shapes; fill, outline, outline width and opacity for all. **On layer** moves it between the Vector layer and the Photo layer. **Front**, **Forward**, **Backward** and **Back** change the stacking order; **Duplicate** and the flips work as you expect.
+With an object selected, the panel shows its settings: size, weight, italic, alignment, line height and letter spacing for text; round corners, sides, points and inner size for shapes; fill, outline, outline width and opacity for all. **On layer** moves it to another layer: the Vector layer, the Photo layer, or any other vector or Picture layer in the stack. **Front**, **Forward**, **Backward** and **Back** change the stacking order; **Duplicate** and the flips work as you expect.
 
 Alt-drag copies an object. The arrow keys nudge it, by 10 px with Shift.
 
@@ -38,7 +38,7 @@ A group moves, scales, turns, fills and distorts as one shape.
 Select a closed line, shape or group. Under **Selected**:
 
 - **Fill the inside** fills it, with or without a stroke.
-- **Fill with**: **Solid**, **Linear** or **Radial**. A gradient has a **From** and a **To** color, an **Angle** (linear) or a **Size** (radial), a **Swap** button, and four ready gradients.
+- **Fill with**: **Solid**, **Linear** or **Radial**. A gradient has a **From** and a **To** color, and a **Middle** color when it has three, as the ready gradient **Ember** does. It also has an **Angle** (linear) or a **Size** (radial), a **Swap** button, and four ready gradients.
 - **Leave holes open (even-odd)** keeps shapes inside shapes empty, like the hole in an o.
 
 **Fill every closed shape**, in the Object menu and the Lines section of the panel, gives every closed shape the fill of the selection, or the last fill you used.

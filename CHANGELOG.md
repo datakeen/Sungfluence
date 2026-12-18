@@ -5,6 +5,120 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-18
+
+A major release. The app now has a layer stack: up to 16 layers, with new Vector and Picture layers beside Photo, Vector and Text art, with masks, double exposure and a larger Export window. The first number goes up because the app changed this much.
+
+### Added
+
+- **Choose the size of a picture export.** PNG, WebP and TIFF have a **Size** in the Export window: the artboard, 2 or 4 times it, 1080, 1920 or 3840 px wide, or a width of your own, up to 12000 px on the long side. The file size shows before you export. "PNG at artboard size" is now **PNG, any size**.
+- **WebP export**, much smaller than PNG, with transparency kept, in three qualities.
+- **TIFF export** for print shops and photo editors: transparency kept, packed without loss, with the dpi from the Print section inside.
+- **HTML page, as on screen**: the art in a web page that works offline, with live letters in SungFluence's fonts that can be selected, copied and searched.
+- **Background choices**: two new swatches, **Off-white** and **Dark coal**; a **Suggested** swatch, a tone of the photo's strongest color picked so the letters stand out; and **Color code**, which takes any color as HEX, RGB, HSL or CMYK and shows it in the other codes. The Export window has the same choices for picture exports.
+- **Copy the text**: Plain text, Markdown and HTML, plain text show their characters in the Export window first, with a button that copies them, so no file is needed. The preview and the copy hold the same text as the saved file: once the window is open, the letters are laid out at full size, as the export lays them out.
+- **Characters for text twins, easier to find.** The Export window shows the common character choices as buttons: Keyboard, Blocks, Braille, Letters (English letters only), Digits, **One character** (such as `#`) and Your own, with the rest under **More**. **Invert (swap ink and paper)** sits with them, and the preview changes as you choose.
+- **The words of the art, in order**, a new character choice for text twins: the text of your text art, letter after letter, where there is ink.
+- **Unicode bold and italic in text twins.** When the words written into a text twin have `**bold**` or `*italic*` marks, **Bold and italic marks as Unicode letters** writes those words in Unicode bold and italic letters, which paste as bold and italic anywhere. Without it the marks are left out.
+- **Pick characters in the Text library.** The Characters tab shows every ticked set as buttons. **All in order** writes each character once, set after set; **Chosen** writes the characters you click, in that order; **Random mix** works as before.
+- **Artboard tool** (Shift C): drag the edges of the artboard out to add space or in to trim it, past the picture. Shapes (Square, 4:5, 3:2, 16:9, 9:16, A4/A3), a width and height in export pixels, and a choice of what a typed size does: add or trim space, or scale the art. The letters keep their size.
+- **Fit artboard to picture**, **Fit picture to artboard** and **Fill artboard with picture**, in the Image menu.
+- **Sums in number boxes**: `360/6` gives 60, `1600*2` gives 3200; the arrow keys step the value, ten at a time with Shift.
+- **Linked width and height** in New artboard, Canvas size and the Artboard tool: change one and the other follows in proportion.
+- A **color picker** and an **eyedropper** next to Color code.
+- **More vector layers.** **+ Add layer** in the layer stack, or **Layer > New layer**, adds a Vector layer with its own lines, shapes, opacity and blend. Layers can be duplicated, renamed in place and deleted, up to 16 in all. Projects save them, and exports draw them in their place in the stack.
+- **Picture layers.** **+ Add layer > Picture layer…** puts a picture on a layer of its own, fitted to the artboard, with its own opacity and blend. It is cut off at the edge of the artboard, like the photo, and text art reads it only when you choose it (see Double exposure). **Duplicate as picture** on the Photo layer copies the photo as it looks now onto a new Picture layer. The Photo panel of a Picture layer lists what is on it, with **Fit to artboard**, **Fill the artboard** and **Add a picture…**. Projects save Picture layers with their pictures; the PNG, JPG and SVG of the visible layers and the PDFs include them.
+- **More text art layers.** **+ Add layer > Text art** adds a text art layer of its own, in the look Apply text art picks for the photo, laid out its own way. Each one has its own styles, words, mirror, opacity and blend, and the Text art panel works on the one you click. Changing one lays out only that one again, and so does Undo. Text art layers can be duplicated, renamed and deleted; the main one can be hidden, not deleted, and only it can be kept while you edit the photo. Projects save them. The PNG, WebP, TIFF, HTML and SVG exports and the files of the visible layers draw every text art layer that is shown, in its order.
+- **The PDFs follow the layer stack.** PDF for print and CMYK PDF draw every shown layer in its order, with its opacity and blend: the photo and Picture layers as pictures at the print dpi, Vector layers as vector shapes, and each text art layer as live letters in its own fonts. PDF for print, as a picture, also draws the photo and Picture layers now.
+- **Text twins with several text art layers.** Plain text, Markdown, HTML, plain text, Terminal colors, SVG for README files, the code outputs and the Office files lay every shown text art layer together: a higher layer's character wins where it has ink. The preview and Copy the text in the Export window do the same.
+- **EPS export**, for print shops and older design apps. Every shown layer in its order at the print size: letters as outlines in SungFluence's own fonts (italic letters slant), Vector layers as paths with smooth gradients, the photo and Picture layers as pictures at the print dpi. CMYK or RGB colors, and an optional preview picture for Word and older Windows apps. EPS has no transparency, so see-through parts are mixed with the paper color, and a transparent background leaves the paper out; the Export window says so.
+- The **+ Add layer** menu says in one line what each kind of layer is for.
+- **Pick the silhouette part by clicking.** With the silhouette on, **Pick the part by clicking** keeps only the part of the photo you click as the shape. A click on a light part or on the paper makes that the shape. **Use every part** goes back.
+- **Trace the silhouette to a vector outline**, in the silhouette settings and the Image menu: the edge of the shape as smooth vector lines on a Vector layer of its own, sharp at any size.
+- **Liquify: Freeze and Thaw.** Paint over parts of the photo to keep them still; they show in red, and Thaw all frees them.
+- **Liquify: Smooth**, a brush that evens out earlier strokes.
+- **Liquify: pen pressure** (a light touch changes less) and **Mesh**, a light grid that shows what moved.
+- **Outline around each word** in Word cloud, under More Word cloud settings: a thin line behind every word, in a shade of that word or one color of your own. The smallest words stay plain. The canvas, PNG, SVG and PDF all carry it.
+- **Bigger words: Toward the middle and the strong tones** in Word cloud. The size of the words follows the photo and the shape at once, and one slider, **Share of the shape**, sets the mix.
+- **Layer masks.** Any layer, the photo included, can have a mask that hides parts of it: **Add mask** in the **...** menu of its row or in its Layer blending fold. The **Layer mask** tool (Shift B) paints with **Hide** and **Show**, with a size and softness, or drags a linear or radial **Gradient**. **From selection**, **Show all**, **Hide all**, **Invert**, **Turn off** and **Delete mask** are in the tool bar, the layer's Mask section and **Layer > Mask**. A layer with a mask shows a badge on its row. Masks follow the photo when it is cropped, turned or flipped, have their own undo steps, are saved in projects, and every export keeps them: the SVG as a mask element, the PDFs as a soft mask on the layer. Text art never reads a mask, and **Remove** on the photo stays a separate photo edit.
+- **Double exposure.** The letters of a text art layer can take their shape from one picture and show another inside them. Once there is a Picture layer, **Shape from** and **Colors from** next to the styles choose the picture each one reads: the photo or any Picture layer. A new shape lays the letters out again; new colors only color them again, so they stay where they are. The **Double exposure** button in the Text art panel, also in the **Text art** menu, does it in one undo step: the picture with the clearer subject shapes a Word cloud whose letters show the other picture, which goes just above it in Screen at 60% with a soft round mask. With only one picture, it asks for a second one first. Projects save both choices, every export follows them, and deleting the picture a layer reads makes it read the photo again.
+- **Subject**, a new **Shape** for Word cloud: what stands out from the ground around the edge of the picture, by its tone and its detail.
+- **A turn handle on the picture.** While **Turn the text** is on and the Shape section is open, a round handle on the picture sets **Overall turn**: drag it around the middle. Shift turns it in 15° steps, as every other turn handle does, and the angle shows beside it.
+- **What turns** in Turn the text: **Pieces** (as the style sets them), **Letters**, **Words** or **Lines**, in every style. A word turns as one piece about its middle; a line gives one angle to all its letters, which stay where they stand.
+- **Colors run** for Palette and Duotone: **Across the tones** as before, or **Left to right**, **Top to bottom** and **From the middle out** across the page. Palette colors too close to the paper are left out, and Duotone names its two colors for where they go, such as Left and Right. Every export carries the colors.
+- **Hear about new versions, if you want to** (installed app). On the first start a small note asks: **Check for new versions now and then?** With **Yes**, SungFluence asks its website for the latest version number at most once a day, and sends nothing about you. When a newer version is out, a quiet note says **SungFluence X.Y.Z is out**, with what is new, **Download** (opens the download page in your browser) and **Later** (hides it until the next version). The app never downloads or installs anything. **Settings > Updates** has the switch, and **Help > Check for updates** checks by hand. The website now publishes the latest version number for this.
+- **Guide pages on the website**: Photo to word cloud, Text portrait, ASCII art from a photo and Urdu calligram. Each shows a photo and a real example made in SungFluence, the steps to make one and a few tips. The home page footer links to them.
+
+### Changed
+
+- **Fewer choices at first, the rest one click away.** The panels and the Export window show the choices most people need, and fold the finer ones where they are used:
+  - **Color** shows the color modes and their inks. **More color settings** holds Average the color under each letter, Color strength, Fit colors to the paper and Limit to inks, and says (on) while the inks are limited or Fit colors is Off.
+  - **Background** shows the swatches. **Color code, printed on** holds the color code and Printed on, and shows a Printed on set by hand, such as (dark). The note under the picture opens it.
+  - **Remove background** shows its two buttons. **Select by hand, tolerance, edge** holds Background tolerance, the Wand, Lasso and Brush with Remove, Keep only and Restore, and Edge softness. It opens by itself while a selection tool is in use or something is selected.
+  - **Word cloud** offers Photo, Subject, Word and Heart as shapes; Detailed parts of the photo, Cutout, Circle, Star and Vector shapes are in the **More** list at the end of the row.
+  - With one style, the **Style** section shows **+ Add style** and a line on what it does; the list of styles appears once there are two.
+  - The **Export window** opens on the four most used formats. Before text art is applied, PNG of the visible layers leads them and is chosen. **More formats** shows the others, and **Fewer formats** folds them again. The color code under the Background swatches is folded too, unless the paper is a color of your own.
+- **The website is easier to find.** Every page has its own title, description, canonical address and sharing card. The sitemap lists every page and the web app, the web app page has a title of its own, the home page describes the app in more detail for search engines, and every picture has a text description.
+- Inside a text art layer, the list of looks drawn one over the other is called **Styles** once it holds more than one, and its button **+ Add style**. In the Layer menu, **Add a text art layer** is now **Add a style to the text art**.
+- Dragging a shape on one Picture layer no longer draws the other Picture layers again.
+- Selecting something on another Picture or Vector layer while a Picture layer's panel is open makes that layer the active one, so its settings show under its own name.
+- The layer stack scrolls when it holds many layers, and keeps the layer you work on in view. Its bottom edge fades while more rows are below.
+- In the layer stack, a hidden layer has a crossed-out eye and a dimmed name. The Photo and Picture rows show a small picture of what they hold, and a masked layer shows a small picture of its mask. Alt with the up or down arrow moves the focused layer, and the **...** menu of a row has **Move up** and **Move down**. The Add layer menu shows the icon of each kind.
+- Text view hides Picture layers too, and Photo and Mix show them again.
+- Opening another layer or tab shows its panel from the top.
+- The Layer mask bar is shorter: **From selection**, **Show all**, **Hide all** and **Invert** moved into its **...** menu (also in **Layer > Mask**), and **Done** sits at the right end. The Mask section has **Delete mask** in its heading, and **Invert** and **Turn off** stay pressed while they are on.
+- **Double exposure** says what it replaces, and asks first when the text art has more than one style or a style other than Word cloud. It only counts Picture layers that hold a picture. **Shape from**, **Colors from** and Double exposure sit together under **Pictures**.
+- Pictures are called pictures everywhere, also in **Selected: Picture**. A Picture layer's panel links to the main Photo layer for color and crop edits.
+- In a narrower window the top bar no longer runs under the view buttons: Plugins and Compare show only their icons.
+- The bar of a tool keeps to one row in a narrow window: a long tip shortens or becomes a small **?** button, the rarer controls move into **More**, and a long row of choices becomes a list. The tool's main button always stays in the bar.
+- On a tablet, from about 700 to 980 pixels wide, the settings panel stays beside the picture instead of dropping below it, and scrolls on its own. The tools run across the top.
+- **Break lines and words into single letters first** is now the **Letters** choice of **What turns**. Projects that had it on open with Letters.
+- A very large artboard is previewed at up to about 16 million pixels in **Full** preview, so many layers stay within the browser's memory. Exports are not affected.
+- The coffee sample starts with coffee words, such as espresso, crema and latte, from the Coffee set of the Text library. Your own photos start with neutral words.
+
+### Fixed
+
+- **Duotone** on dark paper puts the Shadows ink on the dark parts of the picture and the Highlights ink on the bright parts, as on light paper. Before, the two inks swapped on dark paper and the picture read as a negative. Switching from **Ink** to **Duotone** moves your ink to Highlights, so the letters keep their color, and **Ink** gives it back. On dark paper Duotone always shows two colors, so Gold, White or cream no longer give a face in one color. Projects from 3.4 keep their look.
+- **Palette** on dark paper puts the first color of a set on the lightest parts and the last on the darkest, as the panel says. Before, dark paper turned the set around.
+- With **Fit colors to the paper** Off, a new paper keeps an ink that already shows on it. Before, every paper click changed the ink.
+- Halftone **Dots for bright colors** thin out with the **Focus and fade** shape, as the other dots do, in the preview and in every export.
+- **Word cloud** exports place the same words, in the same spots and sizes, as the screen, at any export size. The Full preview of a large artboard matches too.
+- Word cloud: with very big or strongly turned words, the small words still get their turn to fill the shape, and the window stays responsive while such a cloud is packed.
+- **Text portrait** rows no longer line up into straight columns of spaces or start with the same words in the same place. This holds for short texts, a word typed several times, marked words, monospace fonts, and Urdu or Arabic text.
+- PDF letters have the same weight as on screen, so thin letters in light areas are no longer heavy. The PDF fonts gain Inter 100, 200, 500 and 800, Oswald 200 and 600, and Playfair Display 500, 600 and 800, and Special Elite gets the same made-up bold as on screen.
+- Turned words in PDF files sit where the screen shows them. Before, they sat about half a letter to the side.
+- **Canvas size** and the **Artboard tool** put White, Black or Paper color only into the new space. A clear part of the picture that was there before stays clear.
+- A size typed in **Canvas size**, **New artboard** or the **Artboard tool** is exact everywhere: the note, the Output panel, the Export window, the Artboard bar and the saved files show the same size. Before, the height could be a few pixels off.
+- On white paper, **Canvas size** and the **Artboard tool** show only the new area you picked as pressed, not White and Paper color together.
+- A project with a large canvas opens with its pictures, lines and shapes in place. Before, they could open too big and out of place.
+- **Turn the pieces** no longer changes a style's own setting. **Spiral** keeps its **Direction**, and **Confetti** starts with **Letters turn** on **Along the picture** again, so its letters follow the picture. Projects from 3.4 keep their turn settings.
+- Sliders in the panel follow a handle on the picture while you drag it, not only when you let go.
+- **Vector gradients** keep every color you set: setting **From**, then **To**, no longer puts **From** back. A gradient with three colors, such as **Ember**, has a **Middle** color row too. Each change is one step to undo.
+- **Liquify** keeps up while you hold or drag the brush, and the photo sharpens in short steps after you let go. Undo and redo of a stroke no longer stop the window, and a stroke started right after another is one step to undo.
+- The ink row marks the color you chose. After a swatch, a photo color, a custom color or the eyedropper, only that choice shows as chosen. Before, the old swatch kept its ring.
+- The background row marks one choice at a time. The **Suggested** swatch no longer marks **+ Custom** too, and on the T-shirt preview the shirt color shows as chosen. With **Transparent** on, the color under it gets a light ring.
+- Settings that depend on another setting show and hide as soon as it changes. **Outline color** appears when **Outline around each word** moves from 0. The same goes for the shape outline color, the Flow lines settings, **Limit to inks palette**, **Line spacing** and **Softness**.
+- A click on a layer row opens that layer, even while a picture on the Photo layer is selected, and **+ Add layer** adds above it. A click with the Select tool on a picture or shape on the Photo layer opens the Photo panel and tab, and new shapes and text then go on the Photo layer, as **Put on** shows.
+- The first text art fits the picture. A recipe, a style tile, the **Every style** wall, **Apply text art** and **Double exposure** start with neutral words, or with a sample's own words. Cat words no longer show up on other pictures.
+- Before text art is applied, each tile of the **Every style** wall shows the look its style starts with, and a click starts the text art in that look.
+- Recipe pictures show at once. Each card first shows its paper with the photo faint on it, the cards in view are drawn first, and a Word cloud or Word mosaic gets a quick rough picture before the full one.
+- Stopping a sharp redraw while zoomed in no longer leaves a stuck job behind that could keep the recipe pictures from drawing.
+- Liquify strokes now turn and flip with the photo. Before, turning or flipping a liquified photo put the changes in the wrong place.
+- Undoing the delete of a hidden layer brings it back hidden.
+- Saving a project without text art leaves out every text art layer, as leaving out the photo or vector kind does.
+- **SVG of the vector layer** leaves out hidden extra vector layers and keeps layer masks, as the PNG does.
+- Pasted shapes go on the active photo or vector layer, so they never land on a layer that was deleted or belongs to another file.
+- Exports with many layers, **Duplicate as picture** and adding a large picture no longer hold up the window.
+- Pictures that no object, copy or undo step uses any more are let go, so memory does not keep growing.
+- **On layer**, in the settings of a selected object, is a list when there are more than two layers to choose from.
+- **Confetti** packs letters by their own shape: a narrow I or a round O no longer leaves a wide empty space around it, and small letters can sit inside the open middle of a big O, D or Q.
+- **HTML page** is now **HTML, plain text**, a tidier page that fits the characters to the window. For the art as it looks, use HTML page, as on screen.
+- With a text, shape or picture selected, the arrow keys move a slider that has the keyboard, not the selection.
+- The line under the picture goes back to the size and the letter count when an export is done. It no longer shows the last progress, such as "Drawing at full size · 88%".
+- Choosing from a list in the Export window, such as **Width in characters**, no longer scrolls the panel behind the window.
+- The note that points to the getting started guide waits until no other note shows and no window is open. It no longer takes the place of a note with **Undo**.
+- A **Text portrait** preview has as many rows as its export, with the letters in the same places. Before, the export could have a few rows more or fewer. The letter count under a preview is rounded and starts with "about", because the export reads the full photo and a few of the faintest letters can differ.
+
 ## [3.4.1] - 2026-11-28
 
 ### Added
@@ -263,7 +377,8 @@ First public release.
 
 - Licensed under the GNU Affero General Public License, version 3 or later.
 
-[Unreleased]: https://github.com/datakeen/Sungfluence/compare/v3.4.1...HEAD
+[Unreleased]: https://github.com/datakeen/Sungfluence/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/datakeen/Sungfluence/compare/v3.4.1...v4.0.0
 [3.4.1]: https://github.com/datakeen/Sungfluence/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/datakeen/Sungfluence/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/datakeen/Sungfluence/compare/v3.2.0...v3.3.0

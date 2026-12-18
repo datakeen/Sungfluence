@@ -2,7 +2,7 @@
 // so they always show what SungFluence makes. Run it after the app changes how a style looks:
 //   npm run build
 //   node scripts/site-images.js            every picture
-//   node scripts/site-images.js compare    only some groups: compare, styles, extra, shot, og
+//   node scripts/site-images.js compare    only some groups: compare, styles, extra, guides, shot, og
 //   node scripts/site-images.js compare styles cloud    and within them only one look (here the Word cloud)
 //   node scripts/site-images.js compare styles clear    only the transparent copies in site/img/clear
 //   node scripts/site-images.js compare styles black white    only the copies made for black or white in site/img/black, site/img/white
@@ -28,7 +28,7 @@ const want = process.argv.slice(2);
 const SETS = ['clear', 'black', 'white'];
 const SETS_ONLY = want.some((w) => SETS.includes(w));
 const setWanted = (k) => !SETS_ONLY || want.includes(k);
-const GROUPS = ['compare', 'styles', 'extra', 'shot', 'og'];
+const GROUPS = ['compare', 'styles', 'extra', 'guides', 'shot', 'og'];
 const doing = (g) => (!want.some((w) => GROUPS.includes(w)) || want.includes(g)) && (!SETS_ONLY || g === 'compare' || g === 'styles');
 
 // the four samples the compare slider offers, and the looks it can switch between
@@ -114,6 +114,14 @@ const onGround = (set, sample, paper, layers) => {
   })];
 };
 const URDU = 'سنگم محبت دریا روشنی خواب امید دل زندگی رنگ خوشبو';
+// one example for each short guide page (site/<page>.html), on a photo and in words of its own, so each page shows
+// something the home page does not: [file in site/img/guide, sample, paper, layers]
+const GUIDES = [
+  ['word-cloud', 'face', CLOUD_PAPER, [['cloud', { words: 'smile\nlaugh\nstory\nkind\nmusic\njoy\nfriend\nwarm\ndream\ngrace\nlight\nbrave\nsong\nhope', shapeTidy: false, rotSet: [0, -90], colorFit: 'strong' }]]],
+  ['text-portrait', 'face', '#111113', [['rows', { text: 'look closer and every face is written in the words of a life', size: 17 }]]],
+  ['ascii', 'face', '#f6f1e7', [['grid', { cols: 100, color: 'ink', inkColor: '#1b1b1f', edges: 0.4, localContrast: 0.6, toneGamma: 1.4 }]]],
+  ['urdu-calligram', 'rocket', '#f6f1e7', [['calligram', { maskSource: 'auto', font: 'nastaliq', text: URDU, size: 20, color: 'duotone', inkColor: '#1b2a4a', inkColor2: '#b4420c' }]]]
+];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -243,7 +251,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await look('#f6f1e7', [['calligram', { maskSource: 'heart', font: 'nastaliq', text: URDU, color: 'duotone', inkColor: '#1b2a4a', inkColor2: '#b4420c' }]]);
     save('urdu.webp', await webp(await exportLayer('text'), 900, 0.86));
     // the same heart on warm dark paper, for dark mode
-    await look('#221d17', [['calligram', { maskSource: 'heart', font: 'nastaliq', text: URDU, color: 'duotone', inkColor: '#e9dcc4', inkColor2: '#e8a33d' }]]);
+    await look('#221d17', [['calligram', { maskSource: 'heart', font: 'nastaliq', text: URDU, color: 'duotone', inkColor: '#e8a33d', inkColor2: '#e9dcc4' }]]);
     save('urdu-dark.webp', await webp(await exportLayer('text'), 900, 0.86));
     // the finished picture of the How it works band: coffee as a Text portrait on black, which the page lays over
     // the dark band with a screen blend, so the black drops out. Shown with reduced motion and until the letters arrive.
@@ -264,6 +272,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     fs.writeFileSync(path.join(IMG, 'lost-cat.txt'), lines.join('\n').replace(/^\n+|\n+$/g, '') + '\n');
     console.log('  lost-cat.txt  ' + lines.length + ' lines');
+  }
+  if (doing('guides')) {
+    // small files: one size, as wide as the picture shows on the page
+    console.log('guide pages');
+    fs.mkdirSync(path.join(IMG, 'guide'), { recursive: true });
+    for (const [k, s, paper, layers] of GUIDES) {
+      if (!lookWanted(k)) continue;
+      await sample(s);
+      await look(paper, layers);
+      save('guide/' + k + '.webp', await webp(await exportLayer('text'), 640, 0.8));
+    }
   }
   if (doing('shot')) {
     console.log('app screenshot');

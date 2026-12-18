@@ -8,14 +8,15 @@
 
 let reveal = null;
 const REVEAL_MS = { fly: 1150, fade: 650 };
-function revealSoon() { if (!reduceMotion() && prefs.reveal !== 'none') ui.revealNext = true; }
+/* id: the text art layer that gets the reveal, by default the one the panel works on. Only that layer's letters fly in. */
+function revealSoon(id = curTextId()) { if (!reduceMotion() && prefs.reveal !== 'none') ui.revealNext = id; }
 const revealing = () => !!reveal;
 function stopReveal() { if (reveal) { cancelAnimationFrame(reveal.raf); reveal = null; } }
-/* after: called once the letters have landed (or at once when there is nothing to show) */
-function startReveal(after) {
+/* after: called once the letters have landed (or at once when there is nothing to show). id: the text art layer */
+function startReveal(after, id = 'text') {
   stopReveal();
   const done = () => { if (after) after(); };
-  const c = textCanvas;
+  const r = textRT.get(id), c = r && r.canvas;
   if (!c || reduceMotion() || prefs.reveal === 'none') { done(); return; }
   const W = c.width, H = c.height, T = Math.max(12, Math.round(Math.max(W, H) / 52));
   const cols = Math.ceil(W / T), rows = Math.ceil(H / T);
@@ -37,7 +38,7 @@ function startReveal(after) {
       rot: (rnd() - 0.5) * 2.2, delay: mode === 'fade' ? rnd() * 0.55 : 0.08 + rnd() * 0.3 + r * 0.17 });
   }
   if (!tiles.length) { done(); return; }
-  reveal = { t0: performance.now(), dur: REVEAL_MS[mode] || 1000, mode, tiles, T, src: c, out: mk(W, H), raf: 0 };
+  reveal = { id, t0: performance.now(), dur: REVEAL_MS[mode] || 1000, mode, tiles, T, src: c, out: mk(W, H), raf: 0 };
   const tick = () => {
     if (!reveal) return;
     compose();

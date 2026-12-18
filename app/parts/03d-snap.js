@@ -34,15 +34,16 @@ function gridSize() { return prefs.grid.size > 0 ? prefs.grid.size : Math.max(4,
 /* ---------- what can be snapped to, made once per change ---------- */
 let snapCache = null;
 function snapGeom() {
-  const linesOn = !!layerOf('lines').visible;
-  const key = linesOn + '|' + vecVer + '|' + objVer + '|' + doc.lines.paths.length + '|' + doc.objects.length + '|' + JSON.stringify(cropRect()) + '|' + iw + 'x' + ih;
+  // the lines of the vector layer being worked on
+  const vid = activeVecId(), linesOn = !!layerOf(vid).visible;
+  const key = vid + '|' + linesOn + '|' + vecVer + '|' + objVer + '|' + vecPaths(vid).length + '|' + doc.objects.length + '|' + JSON.stringify(cropRect()) + '|' + iw + 'x' + ih;
   // while dragging, what moves is left out anyway, so the geometry from the start of the drag is kept
   if (snapCache && drag && snapCache.drag === drag) return snapCache;
   if (snapCache && snapCache.key === key) { snapCache.drag = drag; return snapCache; }
   const pts = [], polys = [], ends = [], bases = [], boxes = [];
   const id = (x, y) => [x, y];
   // lines of the Vector layer (none while the layer is hidden)
-  for (const path of linesOn ? doc.lines.paths : []) {
+  for (const path of linesOn ? vecPaths(vid) : []) {
     if (path.hidden || !path.nodes || !path.nodes.length) continue;
     const N = path.nodes, fl = flatten(path, id, 1).map((q) => [q[0], q[1]]);
     polys.push({ src: path, pts: fl });
@@ -65,7 +66,7 @@ function snapGeom() {
   }
   // shapes, text and images
   for (const o of doc.objects) {
-    if (o.hidden || !layerOf(o.layer).visible) continue;
+    if (o.hidden || !objLayerShown(o)) continue;
     const L = (lx, ly) => fromLocal(o, lx, ly), w = o.w / 2, h = o.h / 2;
     pts.push(Object.assign({ kind: 'center', obj: o.id }, ptObj(L(0, 0))));
     let outline;
@@ -293,8 +294,9 @@ function snapAt(ix, iy, o) {
     const q = nearOnSeg(ix, iy, B.a[0], B.a[1], B.b[0], B.b[1]);
     add(q[0], q[1], 'baseline', { line: [B.a, B.b] });
   }
-  // while a photo job runs, src still has the last crop, so its edges would land in the wrong place
-  if (S.edge && !jobs.src) {
+  // while a photo job runs, src still has the last crop or the photo before a Liquify stroke, so its edges would
+  // land in the wrong place
+  if (S.edge && !srcBusy()) {
     const E = edgeMap(), cr = cropRect();
     if (E) {
       const sx = (ix / iw - cr.x) / cr.w * src.w, sy = (iy / ih - cr.y) / cr.h * src.h, k = src.w / (cr.w * iw), r = Math.max(1, Math.round(tol * k));

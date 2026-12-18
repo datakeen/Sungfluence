@@ -172,6 +172,7 @@ const ICON = {
   hand: '<path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10M11 9.5V4.5a1.5 1.5 0 0 1 3 0V10M14 9.5V6a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6.5 7-2.6 0-4.2-1.3-5.6-3.4L3.3 13.8a1.5 1.5 0 0 1 2.4-1.8L8 14.5V11"/>',
   zoom: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5M8 10.5h5M10.5 8v5"/>',
   crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+  artboard: '<rect x="6" y="6" width="12" height="12" rx="1"/><path d="M2 6h2M2 18h2M20 6h2M20 18h2M6 2v2M18 2v2M6 20v2M18 20v2"/>',
   wand: '<path d="M4 20L14 10M15 3v3M15 12v3M18.5 6.5l-2 2M11.5 6.5l2 2M21 9h-3M12 9H9"/>',
   lasso: '<path d="M12 4c-5 0-9 2.4-9 5.5S7 15 12 15s9-2.4 9-5.5S17 4 12 4z"/><path d="M8 14.3c-.6 1-1 2-1 3 0 1.7 1.3 2.7 3 2.7"/>',
   brush: '<path d="M9 11l6-6 4 4-6 6"/><path d="M7 13c-2 0-3 1.5-3 4 0 1-.5 2-1 2.5 1.5 1 4 1 5.5-.5 1-1 1.5-2.5 1.5-4"/>',
@@ -182,6 +183,7 @@ const ICON = {
   liquify: '<path d="M4 16c3-6 6 2 9-4s5-5 7-3"/><path d="M4 20c3-4 6 1 9-3s5-3 7-2"/><circle cx="9" cy="7" r="3"/>',
   pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
   direct: '<path d="M6 3l12 9-5.5 1.2L15 20l-2.6 1.1-2.6-6.6L6 18z"/>',
+  lmask: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor" fill-opacity=".35"/>',
   distort: '<circle cx="12" cy="12" r="2"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" stroke-dasharray="2 2.4"/><path d="M3.5 12A8.5 8.5 0 0 0 12 20.5"/><path d="M14 10l5-5M16 5h3v3"/>'
 };
 const TOOLS = [
@@ -189,10 +191,11 @@ const TOOLS = [
   { id: 'zoom', name: 'Zoom: click zooms in, Alt-click zooms out, drag a box to fill the window', key: 'Z', group: '' },
   { sep: true, label: 'Photo' },
   { id: 'crop', name: 'Crop: drag the corners and sides of the box', key: 'C', group: 'photo' },
+  { id: 'artboard', name: 'Artboard: drag the edges out to add space or in to trim', key: 'Shift C', group: 'photo' },
   { id: 'wand', name: 'Magic wand: select areas of similar color', key: 'W', group: 'photo' },
   { id: 'lasso', name: 'Lasso: draw around an area', key: 'L', group: 'photo' },
   { id: 'brush', name: 'Selection brush. Alt paints away', key: 'B', group: 'photo' },
-  { id: 'liquify', name: 'Liquify: push, bloat, pucker or twirl the photo with a brush. Alt restores', key: 'Y', group: 'photo' },
+  { id: 'liquify', name: 'Liquify: push, bloat, pucker, twirl or smooth the photo with a brush. Freeze keeps parts still. Alt restores', key: 'Y', group: 'photo' },
   { sep: true, label: 'Vector' },
   { id: 'select', name: 'Select: move, scale and rotate shapes, text and images', key: 'V', group: 'lines' },
   { id: 'shape', name: 'Shapes: rectangle, ellipse, polygon, star, line', key: 'U', group: 'lines' },
@@ -200,12 +203,17 @@ const TOOLS = [
   { id: 'pen', name: 'Pen: click for corners, drag for curves', key: 'P', group: 'lines' },
   { id: 'pencil', name: 'Pencil: draw freely', key: 'N', group: 'lines' },
   { id: 'direct', name: 'Edit points of lines', key: 'A', group: 'lines' },
-  { id: 'distort', name: 'Distort: bulge, pinch, twist, stretch or arc lines around a point', key: 'Shift D', group: 'lines' }
+  { id: 'distort', name: 'Distort: bulge, pinch, twist, stretch or arc lines around a point', key: 'Shift D', group: 'lines' },
+  // shown only while the active layer has a mask, or while the tool is in use
+  { sep: true, label: 'Mask', show: () => lmaskToolShown() },
+  { id: 'lmask', name: 'Layer mask: paint where the active layer shows. Alt paints the other way', key: 'Shift B', group: '', show: () => lmaskToolShown() }
 ];
+const lmaskToolShown = () => ui.tool === 'lmask' || !!maskOf(ui.layer);
 function buildRail() {
   const r = $('rail');
   r.replaceChildren();
   TOOLS.forEach((t) => {
+    if (t.show && !t.show()) return;
     if (t.sep) { r.appendChild(el('div', 'sep')); r.appendChild(el('div', 'grp', t.label)); return; }
     const b = el('button', 'tool'); b.type = 'button';
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[t.id] + '</svg>';
@@ -218,17 +226,24 @@ function buildRail() {
 function setTool(id) {
   if (ui.tool === 'pen' && id !== 'pen') finishPen();
   if (ui.tool === 'crop' && id !== 'crop') cropCancel();
+  if (ui.tool === 'artboard' && id !== 'artboard') boardCancel();
   commitTextEdit();
   ui.tool = id; ui.snapHint = null; clearTrack();
   const t = TOOLS.find((x) => x.id === id);
-  // shapes, text and the Select tool on objects of the Photo layer stay in the Photo panel
-  const onPhoto = ui.objLayer === 'photo' && (id === 'shape' || id === 'text' || (id === 'select' && selectedObjs().length > 0 && selectedObjs().every((o) => o.layer === 'photo')));
+  // shapes and text put on the Photo layer or a Picture layer stay in the Photo panel. The Select tool shows the
+  // panel of what is selected: a picture on the Photo layer or a Picture layer shows the Photo panel, with the
+  // layer it is on as the active one. New shapes and text then go on that layer, as after a click on its row.
+  const sel = selectedObjs(), selOn = [...new Set(sel.map((o) => o.layer))];
+  // lines selected with them belong to a vector layer, so the Select tool keeps that panel
+  const onPhoto = id === 'select' ? sel.length > 0 && sel.every((o) => kindOf(o.layer) === 'photo') && !selectedPathIds().length : kindOf(objTarget()) === 'photo' && (id === 'shape' || id === 'text');
   const tab = t && t.group ? (onPhoto ? 'photo' : t.group) : null;
-  if (tab && ui.tab !== tab) { ui.tab = tab; buildTabs(); buildPanel(); }
-  if (t && t.group === 'lines' && !doc.lines.visible) { doc.lines.visible = true; buildStack(); }
+  if (onPhoto && id === 'select' && selOn.length === 1 && ui.layer !== selOn[0]) selectLayer(selOn[0], true);
+  else if (tab && ui.tab !== tab) { ui.tab = tab; buildTabs(); buildPanel(); }
+  if (t && t.group === 'lines' && !actVec().visible) { actVec().visible = true; buildStack(); }
   if (t && t.group === 'photo' && !doc.photo.visible) setView('photo');
   if (id === 'crop') cropStart();
-  $('brushRing').hidden = id !== 'brush' && id !== 'liquify';
+  if (id === 'artboard') { ui.tool = id; boardStart(); }
+  $('brushRing').hidden = !ringTool();
   wrapClass();
   buildRail(); buildOptbar(); drawOverlay(); layoutStage(); updateCTA();
 }
@@ -339,6 +354,8 @@ wrap.addEventListener('pointerdown', (e) => {
     if (touches.size === 2) { drag = null; const s = pinchState(); pinch = { d: s.d, z: displayZoom(), x: s.x, y: s.y, sl: wrap.scrollLeft, st: wrap.scrollTop }; return; }
   }
   const p = evPos(e);
+  // picking the part of the photo that becomes the silhouette takes the next click, whatever the tool (04-ui.js)
+  if (ui.silPick && e.button === 0) { e.preventDefault(); silPickAt(...toImg(p)); return; }
   // handles of the fade shape or the spiral come first, whatever the tool
   if (e.button === 0 && !spaceDown && guideDown(p)) { e.preventDefault(); wrap.setPointerCapture(e.pointerId); return; }
   // then the guides from the rulers (03g-rulers.js)
@@ -354,14 +371,14 @@ wrap.addEventListener('pointerdown', (e) => {
   wrap.setPointerCapture(e.pointerId);
   const [ix, iy] = toImg(p);
   if (ui.tool === 'zoom') { drag = { kind: 'zoomRect', a: [p.ax, p.ay], b: [p.ax, p.ay], alt: e.altKey, wr: wrap.getBoundingClientRect(), cx: e.clientX, cy: e.clientY }; return; }
-  if (ui.tool === 'crop') { cropDown(p, ix, iy); return; }
+  if (ui.tool === 'crop' || (ui.tool === 'artboard' && ui.cropDraft)) { cropDown(p, ix, iy); return; }
   if (ui.tool === 'select') { selectDown(p, ix, iy, e); return; }
   if (ui.tool === 'shape') { const s = snapAt(ix, iy, { e, p }); shapeDown(s[0], s[1], e); return; }
   if (ui.tool === 'text') { const s = snapAt(ix, iy, { e, p }); textDown(p, s[0], s[1]); return; }
   if (ui.tool === 'wand') {
     const [mx, my] = toMaster(ix, iy);
     if (mx < 0 || my < 0 || mx >= master.w || my >= master.h) return;
-    combineSelection(C.wand(master.data.data, master.w, master.h, mx, my, ui.wand.tol, ui.wand.contiguous), selMode(e, ui.wand.mode));
+    combineSelection(C.wand(masterData().data, master.w, master.h, mx, my, ui.wand.tol, ui.wand.contiguous), selMode(e, ui.wand.mode));
   } else if (ui.tool === 'lasso') {
     drag = { kind: 'lasso', pts: [[ix, iy]], mode: selMode(e, ui.lasso.mode) };
   } else if (ui.tool === 'liquify') {
@@ -369,6 +386,8 @@ wrap.addEventListener('pointerdown', (e) => {
   } else if (ui.tool === 'brush') {
     drag = { kind: 'brush', sub: e.altKey || ui.brush.mode === 'sub', last: null };
     brushAt(p);
+  } else if (ui.tool === 'lmask') {
+    lmaskDown(p, ix, iy, e);
   } else if (ui.tool === 'pen') {
     const s = snapAt(ix, iy, penSnap(e, p));
     penDown(p, s[0], s[1]);
@@ -391,20 +410,21 @@ wrap.addEventListener('pointermove', (e) => {
     }
   }
   const p = evPos(e);
-  if (ui.tool === 'brush' || ui.tool === 'liquify') { const ring = $('brushRing'); const vr = viewport.getBoundingClientRect(); ring.style.left = (e.clientX - vr.left) + 'px'; ring.style.top = (e.clientY - vr.top) + 'px'; ring.style.width = ring.style.height = (ui.tool === 'liquify' ? ui.liquify.size : ui.brush.size) + 'px'; }
+  if (ringTool()) { const ring = $('brushRing'); const vr = viewport.getBoundingClientRect(); ring.style.left = (e.clientX - vr.left) + 'px'; ring.style.top = (e.clientY - vr.top) + 'px'; ring.style.width = ring.style.height = (ui.tool === 'liquify' ? ui.liquify.size : ui.tool === 'lmask' ? ui.lmask.size : ui.brush.size) + 'px'; }
   if (!drag && ['pen', 'shape', 'text'].includes(ui.tool)) {
     const before = JSON.stringify(ui.snapHint);
     const s = snapAt(...toImg(p), ui.tool === 'pen' ? penSnap(e, p) : { e, p });
     if (ui.tool === 'pen' && pen) { hover = s; drawOverlay(); }
     else if (JSON.stringify(ui.snapHint) !== before) drawOverlay();
   }
-  if (!drag) { if (guideHit(p)) wrap.style.cursor = 'grab'; else if (rulerGuideHover(e, p)) { /* the guide's own cursor */ } else if (ui.tool === 'select' || ui.tool === 'crop') hoverCursor(p); else wrap.style.cursor = ''; return; }
+  if (!drag) { if (guideHit(p)) wrap.style.cursor = 'grab'; else if (rulerGuideHover(e, p)) { /* the guide's own cursor */ } else if (ui.silPick) wrap.style.cursor = 'crosshair'; else if (ui.tool === 'select' || ui.tool === 'crop' || ui.tool === 'artboard') hoverCursor(p); else wrap.style.cursor = ''; return; }
   if (drag.kind === 'pan') { wrap.scrollLeft = drag.sl - (e.clientX - drag.x); wrap.scrollTop = drag.st - (e.clientY - drag.y); return; }
   const [ix, iy] = toImg(p);
   if (drag.kind === 'zoomRect') { drag.b = [p.ax, p.ay]; drawOverlay(); }
   else if (drag.kind === 'lasso') { drag.pts.push([ix, iy]); drawOverlay(); }
   else if (drag.kind === 'brush') brushAt(p);
-  else if (drag.kind === 'liquify') liqMove(p);
+  else if (drag.kind === 'lmask') lmaskMove(p, ix, iy);
+  else if (drag.kind === 'liquify') liqMove(p, e);
   else if (drag.kind === 'pencil') { if (Math.hypot(p.cx - drag.last[0], p.cy - drag.last[1]) >= 2) { drag.pts.push([ix, iy]); drag.last = [p.cx, p.cy]; drawOverlay(); } }
   else if (drag.kind === 'penHandle') { const n = pen.nodes[pen.nodes.length - 1]; const s = snapAt(ix, iy, { e, p, anchor: [n.x, n.y] }); n.ox = s[0] - n.x; n.oy = s[1] - n.y; n.ix = -n.ox; n.iy = -n.oy; drawOverlay(); }
   else if (drag.kind === 'node' || drag.kind === 'handle' || drag.kind === 'path') directMove(ix, iy, e, p);
@@ -434,6 +454,8 @@ const endDrag = (e) => {
     liqUp();
   } else if (d.kind === 'brush') {
     hasSelection = anyAlpha(selCanvas); refreshSelTint(); compose(); buildOptbar();
+  } else if (d.kind === 'lmask') {
+    lmaskUp(d);
   } else if (d.kind === 'pencil' && d.pts.length > 2) {
     const g = artGeom(), tol = 1.4 / (evPos(e).k * imgScale(g));
     const simp = rdp2(d.pts, tol);
@@ -453,11 +475,12 @@ wrap.addEventListener('dblclick', (e) => {
   { const G = pickGuide(e, evPos(e)); if (G) { editGuide(G); return; } }
   if (ui.tool === 'pen') { finishPen(); return; }
   if (ui.tool === 'crop') { cropApply(); return; }
+  if (ui.tool === 'artboard') return;
   if (ui.tool === 'select') {
     const p = evPos(e), [ix, iy] = toImg(p), o = hitObject(ix, iy);
     if (o && o.type === 'text') { editText(o); return; }
     // a double-click on a group goes into it, so its parts can be picked one by one
-    const path = !o && doc.lines.visible ? hitPath(p) : null;
+    const path = !o && actVec().visible ? hitPath(p) : null;
     if (path && path.group != null) { ui.inGroup = path.group; setPathSel([path.id]); drawOverlay(); buildOptbar(); if (ui.tab === 'lines') buildPanel(); }
     return;
   }
@@ -466,8 +489,8 @@ wrap.addEventListener('dblclick', (e) => {
     zoomTo(ui.zoom === 'fit' ? 1 : 'fit', { x: e.clientX - r.left, y: e.clientY - r.top });
   }
 });
-wrap.addEventListener('pointerleave', () => { if (ui.tool === 'brush' || ui.tool === 'liquify') $('brushRing').hidden = true; if (ui.snapHint && !drag) { ui.snapHint = null; drawOverlay(); } if (ui.rg.hover != null && !drag) { ui.rg.hover = null; drawOverlay(); } });
-wrap.addEventListener('pointerenter', () => { if (ui.tool === 'brush' || ui.tool === 'liquify') $('brushRing').hidden = false; });
+wrap.addEventListener('pointerleave', () => { if (ringTool()) $('brushRing').hidden = true; if (ui.snapHint && !drag) { ui.snapHint = null; drawOverlay(); } if (ui.rg.hover != null && !drag) { ui.rg.hover = null; drawOverlay(); } });
+wrap.addEventListener('pointerenter', () => { if (ringTool()) $('brushRing').hidden = false; });
 
 function brushAt(p) {
   const g = artGeom();
@@ -482,6 +505,90 @@ function brushAt(p) {
   x.globalCompositeOperation = 'source-over';
   drag.last = [mx, my];
   hasSelection = true; refreshSelTint(); compose();
+}
+/* the tools that show a round brush outline under the pointer */
+const ringTool = () => ui.tool === 'brush' || ui.tool === 'liquify' || (ui.tool === 'lmask' && ui.lmask.mode !== 'gradient');
+
+/* ---------------- the Layer mask tool: paint where the active layer shows ----------------
+   Hide and Show paint the mask with a round brush (size and softness); Gradient drags a linear or radial fade.
+   While painting, the artwork is drawn again once per frame, with no photo rebuild. The undo step is saved when
+   the stroke ends. */
+let lmFrame = 0;
+function lmaskRedraw(id) { lmTouch(id); if (!lmFrame) lmFrame = requestAnimationFrame(() => { lmFrame = 0; compose(); }); }
+function lmaskDown(p, ix, iy, e) {
+  const id = ui.layer;
+  if (!maskOf(id) || !lmCanvas.has(id)) { toast('This layer has no mask. Add one from the … menu of its row.'); return; }
+  if (ui.lmask.mode === 'gradient') { drag = { kind: 'lmask', id, grad: [ix, iy, ix, iy], moved: false }; return; }
+  const hide = (ui.lmask.mode === 'hide') !== !!e.altKey;
+  drag = { kind: 'lmask', id, hide, last: null };
+  lmaskDab(p);
+}
+function lmaskMove(p, ix, iy) {
+  if (drag.grad) { drag.grad[2] = ix; drag.grad[3] = iy; drag.moved = true; gradientLayerMask(drag.id, ui.lmask.grad, drag.grad, true); return; }
+  lmaskDab(p);
+}
+function lmaskUp(d) {
+  if (lmFrame) { cancelAnimationFrame(lmFrame); lmFrame = 0; }
+  if (!maskOf(d.id)) return;
+  if (d.grad && !d.moved) { compose(); return; }
+  snapshotLayerMask(d.id); lmTouch(d.id); compose(); queueHistory();
+}
+/* one piece of a brush stroke, from the last point to this one, in mask pixels */
+function lmaskDab(p) {
+  const id = drag.id, c = lmCanvas.get(id), m = maskOf(id);
+  if (!c || !m) return;
+  const g = artGeom(), [ix, iy] = toImg(p), k = c.width / iw, mx = ix * k, my = iy * k;
+  const rad = Math.max(0.5, ui.lmask.size / 2 / p.k / imgScale(g) * k), soft = clamp(ui.lmask.soft, 0, 1);
+  const x = c.getContext('2d');
+  // Hide takes the mask away and Show paints it back; an inverted mask swaps the two, so Hide still hides
+  x.globalCompositeOperation = drag.hide !== !!m.inverted ? 'destination-out' : 'source-over';
+  if (soft < 0.02) {
+    x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineWidth = rad * 2;
+    if (drag.last) { x.beginPath(); x.moveTo(drag.last[0], drag.last[1]); x.lineTo(mx, my); x.stroke(); }
+    x.beginPath(); x.arc(mx, my, rad, 0, Math.PI * 2); x.fill();
+  } else {
+    // soft: round dabs along the stroke, each fading out to its edge
+    const [ax, ay] = drag.last || [mx, my], dist = Math.hypot(mx - ax, my - ay), step = Math.max(1, rad * 0.2);
+    const n = drag.last ? Math.max(1, Math.floor(dist / step)) : 1;
+    for (let i = 1; i <= n; i++) {
+      const t = drag.last ? i / n : 1, cx = ax + (mx - ax) * t, cy = ay + (my - ay) * t;
+      const G = x.createRadialGradient(cx, cy, rad * (1 - soft), cx, cy, rad);
+      G.addColorStop(0, 'rgba(255,255,255,1)'); G.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = G; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill();
+    }
+  }
+  x.globalCompositeOperation = 'source-over';
+  drag.last = [mx, my];
+  lmaskRedraw(id);
+}
+/* the option bar of the Layer mask tool */
+function buildMaskBar(bar) {
+  const id = ui.layer, m = maskOf(id);
+  if (!m) {
+    bar.appendChild(el('span', 'hint', layerName(id) + ' has no mask yet.'));
+    bar.append(optBtn('Add mask', () => addLayerMask(id), true), optBtn('Done', () => setTool('hand')));
+    return;
+  }
+  bar.appendChild(optSeg([['hide', 'Hide'], ['show', 'Show'], ['gradient', 'Gradient']], ui.lmask.mode, (v) => { ui.lmask.mode = v; $('brushRing').hidden = !ringTool(); buildOptbar(); }, 'Mask brush'));
+  if (ui.lmask.mode === 'gradient') {
+    bar.appendChild(optSeg([['linear', 'Linear'], ['radial', 'Radial']], ui.lmask.grad, (v) => { ui.lmask.grad = v; buildOptbar(); }, 'Gradient shape'));
+    bar.appendChild(el('span', 'hint', ui.lmask.grad === 'radial' ? 'Drag from the middle out. The layer shows in the middle and fades out.' : 'Drag across the artwork. The layer shows where you start and fades out where you stop.'));
+  } else {
+    bar.append(optRange('Size', 4, 400, 1, ui.lmask.size, (v) => Math.round(v) + ' px', (v) => { ui.lmask.size = v; }),
+      optRange('Softness', 0, 1, 0.01, ui.lmask.soft, (v) => Math.round(v * 100) + '%', (v) => { ui.lmask.soft = v; }));
+  }
+  if (ui.lmask.mode !== 'gradient') { const h = el('span', 'hint fit', m.on ? 'Alt paints the other way.' : 'The mask is turned off. Alt paints the other way.'); h.title = h.textContent; bar.appendChild(h); }
+  // the less used mask actions wait behind "…" (they are also in Layer > Mask)
+  const more = el('button', 'icon-btn more'); more.type = 'button'; more.innerHTML = MORE_ICON;
+  more.title = 'More mask actions'; more.setAttribute('aria-label', 'More mask actions'); more.setAttribute('aria-haspopup', 'true');
+  more.onclick = (e) => {
+    e.stopPropagation();
+    const r = more.getBoundingClientRect();
+    const mm = dropMenu(resolveMenu([Object.assign(item('layer.mask.fromSel'), { label: 'From selection', note: 'Show the layer only in the selected area' }), item('layer.mask.showAll'), item('layer.mask.hideAll'), SEP, item('layer.mask.invert')]), r.left, r.bottom + 2, 0);
+    const f = mm.querySelector('button:not(:disabled)'); if (f) f.focus({ preventScroll: true });
+  };
+  const done = optBtn('Done', () => setTool('hand'), true); done.classList.add('bar-end');
+  bar.append(more, done);
 }
 function rdp2(pts, eps) {
   if (pts.length < 3) return pts;
@@ -501,17 +608,20 @@ function rdp2(pts, eps) {
 function newLineWidth() { return doc.lines.width || Math.max(4, Math.round(iw / 40)); }
 function addPath(p) {
   const path = Object.assign({ id: uid++, closed: false, width: newLineWidth(), text: '', traced: false }, p);
-  doc.lines.paths.push(path);
+  actVec().paths.push(path);
   ui.selPath = path.id; ui.selNode = null;
   linesChanged();
   if (ui.tab === 'lines') buildPanel();
 }
 /* text art layers that fill the vector shapes or read the lines, so they redraw when the lines change */
-function textReadsLines() { return activeLayers().some((L) => L.maskSource === 'vector' || (MODES[L.mode] && MODES[L.mode].usesLines)); }
-function linesChanged() {
-  vecVer++;
+function textReadsLines(T = doc.text) { return activeLayers(T).some((L) => L.maskSource === 'vector' || (MODES[L.mode] && MODES[L.mode].usesLines)); }
+/* the lines of a vector layer changed (the active one when no id is given). Text art reads only the main one, and
+   each text art layer that writes along it or fills its shapes is laid out again. */
+function linesChanged(id) {
+  id = id || activeVecId();
+  vecBump(id);
   compose();
-  if (doc.text.applied && (doc.text.source !== 'photo' || textReadsLines())) scheduleText(200);
+  if (id === 'lines') textIds().forEach((t) => { const T = layerOf(t); if (T.applied && (T.source !== 'photo' || textReadsLines(T))) scheduleText(200, t); });
   queueHistory(); buildStack();
   if (ui.tab === 'lines') updateLineInfo();
 }
@@ -532,11 +642,11 @@ function finishPen(close) {
   if (nodes.length >= 2) addPath({ nodes, closed: !!close });
   drawOverlay();
 }
-function findPath(id) { return doc.lines.paths.find((p) => p.id === id); }
+function findPath(id) { return actVec().paths.find((p) => p.id === id); }
 function nearestPath(p, tolPx) {
   const g = artGeom(), k = imgScale(g), map = (x, y) => img2art(x, y, g);
   let best = null, bd = tolPx / p.k;
-  for (const path of doc.lines.paths) {
+  for (const path of actVec().paths) {
     const pts = flatten(path, map, k);
     for (let i = 1; i < pts.length; i++) {
       const d = segDist(p.ax, p.ay, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
@@ -556,7 +666,7 @@ function directDown(p, ix, iy) {
       if ((n.ix || n.iy) && near(n.x + n.ix, n.y + n.iy)) { drag = { kind: 'handle', path: sel, i, which: 'i' }; return; }
     }
   }
-  const order = sel ? [sel].concat(doc.lines.paths.filter((q) => q !== sel)) : doc.lines.paths.slice().reverse();
+  const all = actVec().paths, order = sel ? [sel].concat(all.filter((q) => q !== sel)) : all.slice().reverse();
   for (const path of order) {
     for (let i = 0; i < path.nodes.length; i++) if (near(path.nodes[i].x, path.nodes[i].y)) { ui.selPath = path.id; ui.selNode = i; drag = { kind: 'node', path, i }; drawOverlay(); if (ui.tab === 'lines') buildPanel(); return; }
   }
@@ -600,7 +710,7 @@ function directMove(ix, iy, e, p) {
     [dx, dy] = snapMove(null, dx, dy, e, p, { box: { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 }, keys, skipPath: d.path });
     d.path.nodes.forEach((n, i) => { n.x = d.orig[i][0] + dx; n.y = d.orig[i][1] + dy; });
   }
-  if (d.path.stroke) { vecVer++; compose(); } else drawOverlay();
+  if (d.path.stroke) { vecBump(activeVecId()); compose(); } else drawOverlay();
 }
 function deleteSelection() {
   if (ui.selObjs.length) { deleteObjects(); return true; }
@@ -608,7 +718,7 @@ function deleteSelection() {
   if (!path) return false;
   const many = selectedPathIds();
   if (ui.selNode != null && path.nodes.length > 2) { path.nodes.splice(ui.selNode, 1); ui.selNode = null; }
-  else { doc.lines.paths = doc.lines.paths.filter((p) => !many.includes(p.id)); setPathSel([]); }
+  else { actVec().paths = actVec().paths.filter((p) => !many.includes(p.id)); setPathSel([]); }
   linesChanged(); if (ui.tab === 'lines') buildPanel(); buildOptbar();
   return true;
 }
@@ -620,15 +730,17 @@ function drawOverlay() {
   overlay.setAttribute('viewBox', '0 0 ' + g.TW + ' ' + g.TH);
   overlay.setAttribute('preserveAspectRatio', 'none');
   const lineTool = ['pen', 'pencil', 'direct', 'select', 'distort'].includes(ui.tool);
-  const show = doc.lines.visible && (!textShown() || lineTool) && doc.out.mock === 'artboard' && !ui.cropDraft;
+  const show = actVec().visible && (!textShown() || lineTool) && doc.out.mock === 'artboard' && !ui.cropDraft;
   const r = canvas.getBoundingClientRect();
   const k = (r.width || 1) / g.TW, u = (px) => (px / k).toFixed(2);
   const map = (x, y) => img2art(x, y, g), sk = imgScale(g);
   // guides from the rulers first, so lines, handles and boxes stay on top of them
   const parts = [rulerGuideOverlay(g, k)];
+  // the frozen parts and the mesh of Liquify sit under everything else (03e-liquify.js)
+  if (doc.out.mock === 'artboard' && !ui.cropDraft) parts.push(liqOverlay(g));
   const col = doc.lines.color;
   if (show) {
-    for (const path of doc.lines.paths) {
+    for (const path of actVec().paths) {
       const pts = flatten(path, map, sk);
       if (pts.length < 2) continue;
       const d = 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + (path.closed ? 'Z' : '');
@@ -699,18 +811,25 @@ function selActions(bar) {
     optBtn('Copy to object', selectionToObject, false, !hasSelection));
 }
 function layerSeg(bar) {
-  bar.append(el('span', 'hint', 'Put on'), optSeg([['photo', 'Photo'], ['lines', 'Vector']], ui.objLayer, (v) => { ui.objLayer = v; buildOptbar(); }, 'Layer for new objects'));
+  bar.append(el('span', 'hint', 'Put on'), optSeg(objLayerChoices(), objTarget(), (v) => { ui.objLayer = v; buildOptbar(); }, 'Layer for new objects'));
 }
 /* a phone or a tablet with no mouse */
 const touchOnly = () => { try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; } };
 /* The bar wraps onto a second row when its controls need it. Within one tool it never gets shorter, so selecting
    or deselecting something never moves the picture or changes the Fit zoom; a new tool or window size starts afresh. */
-let optbarFor = null;
-addEventListener('resize', () => { optbarFor = null; });
+let optbarFor = null, optbarSized = 0, optMoreOpen = false;
+addEventListener('resize', () => {
+  optbarFor = null;
+  // a new window width packs the bar again
+  clearTimeout(optbarSized); optbarSized = setTimeout(() => { if (origImg || ui.tool !== 'hand') buildOptbar(); }, 160);
+});
 function buildOptbar() {
   const bar = $('optbar');
   const t = ui.tool;
-  bar.style.minHeight = optbarFor === t ? bar.offsetHeight + 'px' : '';
+  if (optbarFor !== t) optMoreOpen = false;
+  const keep = optbarFor === t ? bar.offsetHeight : 0;
+  bar.style.minHeight = '';
+  bar.classList.remove('tight');
   optbarFor = t;
   bar.replaceChildren();
   if (t === 'hand') {
@@ -722,6 +841,8 @@ function buildOptbar() {
     bar.append(optBtn('Fit', () => zoomTo('fit')), optBtn('100%', () => zoomTo(1)), optBtn('Zoom to selection', zoomToSelection), optBtn('Settings…', openSettings));
   } else if (t === 'crop') {
     buildCropBar(bar);
+  } else if (t === 'artboard') {
+    buildBoardBar(bar);
   } else if (t === 'wand') {
     bar.append(optSeg([['new', 'New'], ['add', 'Add'], ['sub', 'Subtract']], ui.wand.mode, (v) => { ui.wand.mode = v; buildOptbar(); }, 'Selection mode'),
       optRange('Tolerance', 0.02, 0.6, 0.01, ui.wand.tol, (v) => Math.round(v * 100) + '%', (v) => { ui.wand.tol = v; }));
@@ -734,15 +855,24 @@ function buildOptbar() {
     bar.appendChild(el('span', 'hint', 'Draw around an area. Shift adds, Alt subtracts.'));
     selActions(bar);
   } else if (t === 'liquify') {
-    bar.append(optSeg(LIQ_MODES, ui.liquify.mode, (v) => { ui.liquify.mode = v; buildOptbar(); }, 'Liquify mode'),
+    const pick = (v) => { ui.liquify.mode = v; buildOptbar(); drawOverlay(); }, masking = !!LIQ_MASK[ui.liquify.mode];
+    bar.append(optSeg(LIQ_MODES, ui.liquify.mode, pick, 'Liquify mode'), optSeg(LIQ_MASKS, ui.liquify.mode, pick, 'Freeze parts of the photo'),
       optRange('Size', 10, 500, 1, ui.liquify.size, (v) => Math.round(v) + ' px', (v) => { ui.liquify.size = v; }),
       optRange('Strength', 0.05, 1, 0.01, ui.liquify.strength, (v) => Math.round(v * 100) + '%', (v) => { ui.liquify.strength = v; }));
-    bar.appendChild(el('span', 'hint', 'Brush on the photo. Hold still to keep going. Alt restores.'));
-    bar.appendChild(optBtn('Reset liquify', liqReset, false, !liqOn(doc.photo)));
+    const mesh = el('label'), mcb = el('input'); mcb.type = 'checkbox'; mcb.checked = !!ui.liquify.mesh; mcb.onchange = () => { ui.liquify.mesh = mcb.checked; drawOverlay(); }; mesh.append(mcb, document.createTextNode('Mesh'));
+    mesh.title = 'A light grid that bends with the photo, so you can see what moved';
+    bar.appendChild(mesh);
+    // pen pressure shows once a pen has touched the canvas: a mouse has none
+    if (ui.liquify.penSeen) { const pl = el('label'), pcb = el('input'); pcb.type = 'checkbox'; pcb.checked = ui.liquify.pressure !== false; pcb.onchange = () => { ui.liquify.pressure = pcb.checked; }; pl.append(pcb, document.createTextNode('Pen pressure')); bar.appendChild(pl); }
+    bar.appendChild(el('span', 'hint', masking ? 'Paint over parts to keep them still. They show in red. Alt ' + (ui.liquify.mode === 'freeze' ? 'thaws' : 'freezes') + '.' : 'Brush on the photo. Hold still to keep going. Alt restores.'));
+    if (liqFrozen()) bar.appendChild(optBtn('Thaw all', liqThawAll));
+    bar.appendChild(optBtn('Reset liquify', liqReset, false, !(doc.photo.liquify || []).length));
   } else if (t === 'brush') {
     bar.append(optSeg([['add', 'Paint in'], ['sub', 'Paint away']], ui.brush.mode, (v) => { ui.brush.mode = v; buildOptbar(); }, 'Brush mode'),
       optRange('Size', 4, 200, 1, ui.brush.size, (v) => Math.round(v) + ' px', (v) => { ui.brush.size = v; }));
     selActions(bar);
+  } else if (t === 'lmask') {
+    buildMaskBar(bar);
   } else if (t === 'select') {
     const n = ui.selObjs.length, np = selectedPathIds().length;
     bar.appendChild(el('span', 'hint', n ? n + ' selected. Drag to move, Shift keeps a straight line, Alt-drag copies. Arrow keys nudge.'
@@ -776,8 +906,105 @@ function buildOptbar() {
   }
   if (['select', 'shape', 'text', 'pen', 'direct', 'distort'].includes(t)) snapButtons(bar);
   bar.querySelectorAll(':scope > .hint:first-child').forEach((h) => { if (!h.title) h.title = h.textContent; });
+  fitOptbar(bar);
+  if (keep && bar.offsetHeight < keep) bar.style.minHeight = keep + 'px';
   syncMenus();
+  syncByHand();
 }
+/* The bar keeps to one row on a narrow window. Step by step, only as far as needed: a long tip shortens to what
+   fits (its tooltip has all of it), and one too short to read becomes a small "?" that shows it; the bar packs
+   closer; the rarer controls fold into a More menu; and a long row of choices becomes a drop-down list. Once the
+   tip is a "?", whatever fits again comes back out of More. The tool's main button (Apply, Done, Cancel) always
+   stays in the bar. */
+function optWraps(bar) {
+  const kids = [...bar.children].filter((k) => !k.classList.contains('opt-pop') && k.offsetParent !== null);
+  if (kids.length < 2) return false;
+  const bottom = Math.min(...kids.map((k) => k.offsetTop + k.offsetHeight));
+  return kids.some((k) => k.offsetTop >= bottom - 1);
+}
+function fitOptbar(bar) {
+  if (!bar.offsetParent) return;
+  const tips = [...bar.children].filter((k, i) => i > 0 && k.classList.contains('hint') && (k.textContent || '').length > 40);
+  tips.forEach((h) => { h.classList.add('fit'); if (!h.title) h.title = h.textContent; });
+  const tipButton = () => {
+    const small = tips.filter((h) => h.isConnected && h.offsetWidth < 160);
+    if (!small.length) return;
+    const text = small.map((h) => h.title).join(' ');
+    small.forEach((h) => h.remove());
+    const q = el('button', 'btn opt-tip', '?'); q.type = 'button'; q.title = text; q.setAttribute('aria-label', 'How this tool works');
+    q.onclick = () => toast(text);
+    bar.appendChild(q);
+  };
+  if (!optWraps(bar)) { tipButton(); if (!optWraps(bar)) return; }
+  bar.classList.add('tight');
+  const stays = (k, i) => i === 0 || k.classList.contains('btn-primary') || k.classList.contains('bar-end') || k.classList.contains('opt-tip') ||
+    k.classList.contains('snapbox') || k.classList.contains('fit') || /^(Cancel|Done)$/.test(k.textContent || '');
+  const pop = el('div', 'opt-pop'); pop.hidden = !optMoreOpen;
+  const more = el('button', 'btn opt-more', 'More'); more.type = 'button'; more.setAttribute('aria-haspopup', 'true');
+  more.setAttribute('aria-expanded', String(optMoreOpen)); more.title = 'More of this tool';
+  // the menu opens under More, kept inside the bar
+  const place = () => { pop.style.right = 'auto'; pop.style.left = Math.max(10, Math.min(more.offsetLeft, bar.clientWidth - pop.offsetWidth - 10)) + 'px'; };
+  more.onclick = (e) => { e.stopPropagation(); optMoreOpen = pop.hidden; pop.hidden = !optMoreOpen; more.setAttribute('aria-expanded', String(optMoreOpen)); if (optMoreOpen) place(); };
+  const folded = [], groups = [];
+  // controls fold first; a short note (such as the size of the artboard) only when that is not enough, and the
+  // tool's key controls (class opt-key, such as the artboard's Width and Height) last of all
+  const fold = (notes, keys) => {
+    for (let guard = 0; guard < 40 && optWraps(bar); guard++) {
+      const kids = [...bar.children].filter((k) => k !== more && k !== pop);
+      let i = kids.length - 1;
+      while (i > 0 && (stays(kids[i], i) || (!notes && kids[i].classList.contains('hint')) || (!keys && kids[i].classList.contains('opt-key')))) i--;
+      if (i <= 0) break;
+      const n = kids[i];
+      if (!more.parentNode) bar.insertBefore(more, n);
+      let prev = n.previousElementSibling;
+      if (prev === more) prev = more.previousElementSibling;
+      const grp = { nodes: [n], next: n.nextSibling };
+      folded.push(n); n.remove();
+      // a label or a divider in front of what folded goes with it
+      if (prev && prev !== bar.firstElementChild && (prev.classList.contains('lab') || prev.classList.contains('div'))) { folded.push(prev); prev.remove(); grp.nodes.unshift(prev); }
+      groups.push(grp);
+    }
+  };
+  // once the tip is a small "?", there may be room again: bring folded controls back, the first ones first.
+  // The last one may take the place of More itself.
+  const unfold = () => {
+    const was = new Map(tips.map((h) => [h, h.offsetWidth]));
+    while (groups.length) {
+      const g = groups[groups.length - 1], last = groups.length === 1;
+      let at = g.next && g.next.parentNode === bar ? g.next : more;
+      const moreAt = more.nextSibling;
+      if (last && more.parentNode) { if (at === more) at = moreAt; more.remove(); }
+      g.nodes.forEach((k) => bar.insertBefore(k, at));
+      // a tip still in the bar must stay long enough to read
+      if (optWraps(bar) || tips.some((h) => h.isConnected && h.offsetWidth < Math.min(160, was.get(h)))) {
+        g.nodes.forEach((k) => k.remove());
+        if (last) bar.insertBefore(more, moreAt);
+        break;
+      }
+      groups.pop(); folded.splice(folded.length - g.nodes.length, g.nodes.length);
+    }
+  };
+  fold(false); fold(true);
+  // a long row of choices left in the bar (such as the crop shapes) becomes a drop-down list
+  for (const sg of [...bar.querySelectorAll(':scope > .seg')].sort((x, y) => y.offsetWidth - x.offsetWidth)) {
+    if (!optWraps(bar)) break;
+    const bts = [...sg.querySelectorAll(':scope > button')];
+    if (bts.length < 5) continue;
+    const sel = el('select', 'opt-seg'); sel.setAttribute('aria-label', sg.getAttribute('aria-label') || '');
+    bts.forEach((x, i) => { const o = el('option', null, x.textContent); o.value = String(i); if (x.getAttribute('aria-pressed') === 'true') o.selected = true; sel.appendChild(o); });
+    sel.onchange = () => bts[+sel.value].click();
+    sg.replaceWith(sel);
+  }
+  tipButton();
+  fold(false); fold(true); fold(true, true);
+  unfold();
+  // folded from the end of the bar, so they go into More in their own order
+  if (folded.length) { pop.append(...folded.reverse().filter((k) => !k.classList.contains('div'))); bar.appendChild(pop); if (!pop.hidden) place(); } else more.remove();
+}
+document.addEventListener('pointerdown', (e) => {
+  const pop = document.querySelector('#optbar .opt-pop');
+  if (pop && !pop.hidden && !e.target.closest('.opt-pop, .opt-more')) { pop.hidden = true; optMoreOpen = false; const m = document.querySelector('#optbar .opt-more'); if (m) m.setAttribute('aria-expanded', 'false'); }
+});
 /* Snap on or off, and a menu of what it snaps to. Alt turns it off while you drag. */
 function snapButtons(bar) {
   const box = el('div', 'snapbox');

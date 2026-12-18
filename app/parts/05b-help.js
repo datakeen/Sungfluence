@@ -61,8 +61,10 @@ function welcomeOnce() {
   const cta = document.getElementById('cta');
   if (cta && !cta.hidden) { ui.welcomeLater = true; return; }
   ui.welcomeLater = false;
-  // a toast that offers a next step, such as the Word cloud after a first look in another style, is not replaced
-  if (toastBusy()) { setTimeout(welcomeOnce, 1500); return; }
+  // a toast that offers a next step, such as the Word cloud after a first look in another style or Undo after
+  // Double exposure, is not replaced: the hint waits until no note is showing, and none has just gone. An open
+  // window would hide it, so it waits for that too.
+  if (!toastQuiet(1500) || !$('dlgScrim').hidden) { setTimeout(welcomeOnce, 1500); return; }
   prefs.welcomed = true; savePrefs();
   toast('New to SungFluence? The getting started guide takes five minutes.', { label: 'Open it', fn: () => openHelp('getting-started') });
 }

@@ -42,7 +42,8 @@ function docxFor(G, o) {
       text = '';
     };
     for (const q of row) {
-      const c = o.color && q.ch.trim() ? hex2(q.c[0]) + hex2(q.c[1]) + hex2(q.c[2]) : null;
+      // a letter with no color of its own (plain) keeps Word's automatic text color
+      const c = o.color && q.ch.trim() && !q.plain ? hex2(q.c[0]) + hex2(q.c[1]) + hex2(q.c[2]) : null;
       if (c !== col) { flush(); col = c; }
       text += q.ch;
     }
@@ -130,7 +131,8 @@ function xlsxText(G, o) {
   const paper = G.paper;
   const ink = parseHexTriple(o.ink || '#1f4e79');
   const colorOf = (cell) => {
-    if (how === 'gray') { const l = q(255 * (1 - cell.ink)); return [l, l, l]; }
+    // a letter with no color of its own (plain) has no picture color to take: it is grey by tone, as in Grey
+    if (how === 'gray' || (cell.plain && how !== 'mono')) { const l = q(255 * (1 - cell.ink)); return [l, l, l]; }
     if (how === 'mono') { const t = cell.ink; return [q(paper[0] + (ink[0] - paper[0]) * t), q(paper[1] + (ink[1] - paper[1]) * t), q(paper[2] + (ink[2] - paper[2]) * t)]; }
     // a cell's color is the average of its letters and the paper around them. Taking the paper back
     // out gives the color of the letters themselves, which is what the character should be set in.

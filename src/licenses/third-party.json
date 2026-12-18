@@ -174,7 +174,7 @@
       "files": ["src/fonts/pdf/inter-latin-*.woff"],
       "ships": ["desktop", "web", "website", "repository"],
       "licenseFiles": ["licenses/OFL-1.1-Inter.txt"],
-      "use": "Letters in PDF exports, embedded as TrueType"
+      "use": "Letters in PDF exports (embedded as TrueType), EPS exports (as outlines) and HTML pages, in every weight the screen shows"
     },
     {
       "id": "jetbrains-mono",
@@ -213,7 +213,7 @@
       "files": ["src/fonts/pdf/oswald-latin-*.woff"],
       "ships": ["desktop", "web", "website", "repository"],
       "licenseFiles": ["licenses/OFL-1.1-Oswald.txt"],
-      "use": "Letters in PDF exports, embedded as TrueType"
+      "use": "Letters in PDF exports (embedded as TrueType), EPS exports (as outlines) and HTML pages, in every weight the screen shows"
     },
     {
       "id": "playfair-display",
@@ -239,7 +239,7 @@
       "files": ["src/fonts/pdf/playfair-display-latin-*.woff"],
       "ships": ["desktop", "web", "website", "repository"],
       "licenseFiles": ["licenses/OFL-1.1-PlayfairDisplay.txt"],
-      "use": "Letters in PDF exports, embedded as TrueType"
+      "use": "Letters in PDF exports (embedded as TrueType), EPS exports (as outlines) and HTML pages, in every weight the screen shows"
     },
     {
       "id": "noto-naskh-arabic",

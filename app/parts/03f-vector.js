@@ -1,5 +1,5 @@
 /* ===================== Part 3f: vector paths: paint, groups, text to paths, distort ===================== */
-/* Paths live in doc.lines.paths, in image pixels. New, optional fields (old projects simply do not have them):
+/* Paths live in doc.lines.paths (the main vector layer) or in the paths of another vector layer, in image pixels. New, optional fields (old projects simply do not have them):
    group     paths that share it form one compound shape; they are selected, moved, filled and distorted together.
              The paint of a group (fill, fillRule, stroke, sw, opacity) is the paint of its first path.
    fill      a color string, or { type: 'linear', angle, stops } or { type: 'radial', cx, cy, r, stops },
@@ -129,7 +129,11 @@ function selectedPathIds() {
 }
 function selectedPaths() { return selectedPathIds().map(findPath).filter(Boolean); }
 function setPathSel(ids) { ui.selPaths = ids.slice(); ui.selPath = ids.length ? ids[0] : null; ui.selNode = null; }
-function groupMembers(p) { return p.group == null ? [p] : doc.lines.paths.filter((q) => q.group === p.group); }
+function groupMembers(p) {
+  if (p.group == null) return [p];
+  const act = actVec().paths, all = act.includes(p) ? act : vecPaths(pathLayerOf(p) || 'lines');
+  return all.filter((q) => q.group === p.group);
+}
 function expandGroups(list) {
   const ids = [];
   list.forEach((p) => groupMembers(p).forEach((q) => { if (!ids.includes(q.id)) ids.push(q.id); }));
@@ -140,7 +144,7 @@ const selGroupId = () => { const g = selectedPaths().find((p) => p.group != null
 function hitPath(p) {
   const near = nearestPath(p, 7);
   if (near) return near;
-  const [ix, iy] = toImg(p), units = pathUnits(doc.lines.paths);
+  const [ix, iy] = toImg(p), units = pathUnits(actVec().paths);
   for (let i = units.length - 1; i >= 0; i--) {
     const u = units[i];
     if (!u.some(pathFillShown)) continue;
@@ -189,17 +193,20 @@ function shapeToPath(o) {
 }
 const PAINT_KEYS = ['fill', 'fillRule', 'fillOnly', 'stroke', 'sw', 'opacity'];
 function copyPaint(from, to) { PAINT_KEYS.forEach((k) => { if (from[k] === undefined) delete to[k]; else to[k] = clone(from[k]); }); }
+/* the selected shapes and text that Group takes in: only those on the active vector layer, so a group never pulls
+   content off another layer. A shape on the photo stays part of the photo. */
+const groupObjs = () => selectedObjs().filter((o) => o.type !== 'image' && o.layer === activeVecId());
 function groupable() {
   const units = new Set(selectedPaths().map((p) => (p.group != null ? 'g' + p.group : 'p' + p.id)));
-  return units.size + selectedObjs().filter((o) => o.type !== 'image').length > 1;
+  return units.size + groupObjs().length > 1;
 }
 function groupSelection() {
-  const objs = selectedObjs().filter((o) => o.type !== 'image');
+  const objs = groupObjs();
   const texts = objs.filter((o) => o.type === 'text'), shapes = objs.filter((o) => o.type !== 'text');
   const before = expandGroups(selectedPaths());
   const finish = (extraIds) => {
     const made = shapes.filter((o) => doc.objects.includes(o)).map(shapeToPath);
-    if (made.length) { const gone = new Set(shapes.map((o) => o.id)); doc.objects = doc.objects.filter((o) => !gone.has(o.id)); doc.lines.paths.push(...made); }
+    if (made.length) { const gone = new Set(shapes.map((o) => o.id)); doc.objects = doc.objects.filter((o) => !gone.has(o.id)); actVec().paths.push(...made); }
     const list = [...new Set(before.concat(extraIds || [], made.map((p) => p.id)))].map(findPath).filter(Boolean);
     if (list.length < 2) { toast('Select two or more lines or shapes to group.'); linesChanged(); return; }
     const g = uid++;
@@ -211,7 +218,7 @@ function groupSelection() {
     if (list[0].fill && !list[0].fillRule) list[0].fillRule = 'evenodd';
     setPathSel(list.map((p) => p.id)); ui.selObjs = []; ui.inGroup = null;
     if (ui.tool !== 'select') setTool('select');
-    objVer++; doc.lines.visible = true;
+    objVer++; actVec().visible = true;
     linesChanged(); if (['photo', 'lines'].includes(ui.tab)) buildPanel(); buildOptbar();
     toast('Grouped ' + list.length + ' parts', { label: 'Undo', fn: undo });
   };
@@ -222,18 +229,18 @@ function groupSelection() {
 }
 /* puts all paths of group g where the first of them was, in the given order */
 function reorderGroup(g, members) {
-  const all = doc.lines.paths;
+  const all = actVec().paths;
   const at = all.findIndex((p) => p.group === g);
   const rest = all.filter((p) => p.group !== g);
   const before = all.slice(0, at).filter((p) => p.group !== g).length;
-  doc.lines.paths = rest.slice(0, before).concat(members, rest.slice(before));
+  actVec().paths = rest.slice(0, before).concat(members, rest.slice(before));
 }
 function ungroupSelection() {
   const groups = [...new Set(selectedPaths().map((p) => p.group).filter((g) => g != null))];
   if (!groups.length) { toast('Select a group first.'); return; }
   let n = 0;
   groups.forEach((g) => {
-    const members = doc.lines.paths.filter((p) => p.group === g), lead = members[0];
+    const members = actVec().paths.filter((p) => p.group === g), lead = members[0];
     members.forEach((p) => { if (p !== lead) copyPaint(lead, p); if (!p.fillRule && p.fill) p.fillRule = 'nonzero'; delete p.group; n++; });
     if (!lead.fillRule && lead.fill) lead.fillRule = 'evenodd';
   });
@@ -377,13 +384,23 @@ function convertTextToPaths(kind, opt) {
     const made = [].concat(...res.map((r) => r.made));
     if (!made.length) { toast('No letters were found in that text.'); return; }
     if (fit) fitPathsToArtboard(made, 0.8);
-    // the new paths take the place of the text in the stacking order: on top of the lines
-    doc.lines.paths.push(...made);
+    // the new paths take the place of the text in the stacking order: on top of the lines of the text's own
+    // vector layer. Text on the photo goes to the active vector layer.
+    const homes = new Set();
+    res.forEach((r) => {
+      const id = r.o.layer !== 'photo' && hasLayer(r.o.layer) && kindOf(r.o.layer) === 'lines' ? r.o.layer : activeVecId();
+      vecPaths(id).push(...r.made); layerOf(id).visible = true; homes.add(id);
+    });
+    // a path selection belongs to one vector layer: when all the outlines went to another one, that layer becomes active
+    if (homes.size === 1 && !homes.has(activeVecId())) selectLayer([...homes][0]);
+    const onAct = new Set(actVec().paths);
     if (!keep) { const ids = new Set(list.map((o) => o.id)); doc.objects = doc.objects.filter((o) => !ids.has(o.id)); ui.selObjs = ui.selObjs.filter((id) => !ids.has(id)); }
-    if (list.some((o) => o.layer === 'photo') && !keep) refreshPhotoObjects(true);
-    doc.lines.visible = true; objVer++;
-    setPathSel(made.map((p) => p.id)); ui.selObjs = []; ui.inGroup = null;
-    if (opt.then) { opt.then(made.map((p) => p.id)); return; }
+    if (list.some(isPhotoObj) && !keep) refreshPhotoObjects(true);
+    objVer++;
+    const sel = made.filter((p) => onAct.has(p));
+    setPathSel(sel.map((p) => p.id)); ui.selObjs = []; ui.inGroup = null;
+    homes.forEach((id) => { if (id !== activeVecId()) linesChanged(id); });
+    if (opt.then) { opt.then(sel.map((p) => p.id)); return; }
     if (ui.tool !== 'select') setTool('select');
     linesChanged(); buildStack(); if (['photo', 'lines'].includes(ui.tab)) buildPanel(); buildOptbar();
     if (!opt.quiet) toast((kind === 'outline' ? 'Turned the text into ' + made.length + ' outlines' : 'Turned the text into ' + made.length + ' center lines') + (fit ? ', sized to the artboard.' : '.'), { label: 'Undo', fn: undo });
@@ -441,12 +458,12 @@ function distortPaths(list, op, P) {
     densify(p, Math.max(4, P.R / 8));
     p.nodes.forEach((n) => { const [x, y] = safe(n.x, n.y), [ax, ay] = safe(n.x + (n.ox || 0), n.y + (n.oy || 0)), [bx, by] = safe(n.x + (n.ix || 0), n.y + (n.iy || 0)); n.x = x; n.y = y; n.ox = ax - x; n.oy = ay - y; n.ix = bx - x; n.iy = by - y; });
   });
-  vecVer++;
+  vecBump(activeVecId());
 }
 /* the Distort tool works on the selected lines and groups, or on every line when nothing is selected */
 function distortTargets() {
   const sel = selectedPaths();
-  return (sel.length ? expandGroups(sel).map(findPath) : doc.lines.paths.filter((p) => !p.hidden)).filter((p) => p && p.nodes && p.nodes.length > 1);
+  return (sel.length ? expandGroups(sel).map(findPath) : actVec().paths.filter((p) => !p.hidden)).filter((p) => p && p.nodes && p.nodes.length > 1);
 }
 function distortPivot(list) {
   const D = ui.distort, key = list.map((p) => p.id).join(',');
@@ -546,7 +563,7 @@ function buildDistortBar(bar) {
 }
 /* the old Bend lines buttons: a bulge around the middle of the artboard */
 function warpLines(amount) {
-  const sel = selectedPaths(), list = sel.length ? expandGroups(sel).map(findPath) : doc.lines.paths;
+  const sel = selectedPaths(), list = sel.length ? expandGroups(sel).map(findPath) : actVec().paths;
   if (!list.length) { toast('There are no lines to bend yet.'); return; }
   const cr = cropRect(), cx = (cr.x + cr.w / 2) * iw, cy = (cr.y + cr.h / 2) * ih, R = Math.min(cr.w * iw, cr.h * ih) * 0.6;
   distortPaths(list, 'bulge', { px: cx, py: cy, R, amt: amount });
@@ -570,19 +587,27 @@ function setFill(list, f) {
   if (f) lastFill = clone(f);
 }
 function fillAll() {
-  const closed = doc.lines.paths.filter((p) => p.closed && !p.hidden);
+  const closed = actVec().paths.filter((p) => p.closed && !p.hidden);
   if (!closed.length) { toast('There are no closed shapes to fill. Close a line with the Pen, or turn text into outlines.'); return; }
   const lead = selectedPaths().find((p) => p.fill);
   setFill(closed, (lead && lead.fill) || lastFill || defaultGradient('linear'));
-  doc.lines.visible = true;
+  actVec().visible = true;
   linesChanged(); if (ui.tab === 'lines') buildPanel();
   toast('Filled ' + closed.length + ' closed shapes', { label: 'Undo', fn: undo });
+}
+/* the names of the color rows of a gradient, one for each stop, in order */
+function stopLabels(n) {
+  if (n === 2) return ['From', 'To'];
+  if (n === 3) return ['From', 'Middle', 'To'];
+  return Array.from({ length: n }, (_, i) => (!i ? 'From' : i === n - 1 ? 'To' : 'Stop ' + (i + 1)));
 }
 /* the Fill part of the Vector panel, for the selected paths */
 function buildFillControls(s, list) {
   const closed = list.filter((p) => p.closed);
   if (!closed.length) return;
   const lead = list[0], f = (closed.find((p) => p.fill) || {}).fill || null, on = !!f && closed.some(pathFillShown);
+  // every change starts from the fill as it is now, so one change never undoes an earlier one made in this panel
+  const live = () => (closed.find((p) => p.fill) || {}).fill || f;
   const ch = () => { linesChanged(); };
   const fk = { on };
   s.appendChild(makeControl(fk, T('on', 'Fill the inside', { idp: 'vf-' }), () => { setFill(closed, fk.on ? (f || lastFill || lead.stroke || defaultInk()) : null); ch(); buildPanel(); }));
@@ -590,14 +615,21 @@ function buildFillControls(s, list) {
   const kind = typeof f === 'string' ? 'solid' : f.type;
   const ks = { kind };
   s.appendChild(makeControl(ks, Object.assign(S('kind', 'Fill with', [['solid', 'Solid'], ['linear', 'Linear'], ['radial', 'Radial']]), { idp: 'vf-', rebuild: () => {} }), () => {
-    setFill(closed, ks.kind === 'solid' ? fillColorOf(f) : defaultGradient(ks.kind, typeof f === 'object' ? f : null)); ch(); buildPanel();
+    const cur = live();
+    setFill(closed, ks.kind === 'solid' ? fillColorOf(cur) : defaultGradient(ks.kind, typeof cur === 'object' ? cur : null)); ch(); buildPanel();
   }));
   if (kind === 'solid') s.appendChild(colorRow('Fill', f, (v) => { setFill(closed, v); ch(); }));
   else {
     const st = fillStops(f);
-    const upd = (fn) => { const g = clone(f); fn(g); setFill(closed, g); ch(); };
-    s.appendChild(colorRow('From', st[0][1], (v) => upd((g) => { g.stops[0][1] = v; })));
-    s.appendChild(colorRow('To', st[st.length - 1][1], (v) => upd((g) => { g.stops[g.stops.length - 1][1] = v; })));
+    const upd = (fn) => { const g = clone(live()); if (!Array.isArray(g.stops) || !g.stops.length) g.stops = clone(st); fn(g); setFill(closed, g); ch(); };
+    // a color row for every stop the gradient has, so the middle of Ember can be changed too. The rows share one
+    // grid (.stop-rows), so their swatches line up in columns after the widest name.
+    const rows = el('div', 'stop-rows');
+    stopLabels(st.length).forEach((label, i) => {
+      const r = colorRow(label, st[i][1], (v) => upd((g) => { if (g.stops[i]) g.stops[i][1] = v; }));
+      r.style.setProperty('--row', String(i + 1)); rows.appendChild(r);
+    });
+    s.appendChild(rows);
     if (kind === 'linear') { const a = { angle: f.angle || 0 }; s.appendChild(makeControl(a, R('angle', 'Angle', 0, 360, 5, { idp: 'vf-' }), () => upd((g) => { g.angle = a.angle; }))); }
     else { const r = { r: f.r ?? 1 }; s.appendChild(makeControl(r, R('r', 'Size', 0.2, 2, 0.05, { idp: 'vf-' }), () => upd((g) => { g.r = r.r; }))); }
     const row = el('div', 'swatches');
@@ -632,6 +664,8 @@ function buildGroupRow(s) {
 }
 function hasFilledShapes() { return doc.lines.paths.some((p) => !p.hidden && p.closed && (pathFillShown(p) || (p.group != null && pathFillShown(groupMembers(p)[0])))); }
 function buildTextEffectSection(p) {
+  // text art reads the main vector layer only
+  if (activeVecId() !== 'lines') return;
   const closed = doc.lines.paths.some((q) => q.closed && !q.hidden), any = doc.lines.paths.length > 0;
   if (!any) return;
   const s = sec(p, 'Text effect');
@@ -644,7 +678,7 @@ function buildTextEffectSection(p) {
 function wordsInShapes() {
   if (!doc.lines.paths.some((p) => p.closed && !p.hidden)) { toast('There are no closed shapes yet. Turn text into outlines, or close a line with the Pen.'); return; }
   if (!hasFilledShapes()) setFill(doc.lines.paths.filter((p) => p.closed && !p.hidden), lastFill || defaultGradient('linear'));
-  const fresh = !doc.text.applied;
+  const fresh = !curText().applied;
   if (fresh) applyTextArt();
   // the words sit in the shapes, not on the photo, so a new text art starts on white paper
   if (fresh) doc.out.paper = '#ffffff';
@@ -653,19 +687,24 @@ function wordsInShapes() {
   const fp = doc.lines.paths.find((p) => p.closed && pathFillShown(p));
   const ink = fp && isDarkHex(fillColorOf(fp.fill)) ? '#fff4e0' : '#111111';
   Object.assign(curLayer(), { maskSource: 'vector', maskInvert: false, color: 'ink', inkColor: ink }, curLayer().mode === 'cloud' ? { gradient: 'center' } : {});
-  if (doc.text.source === 'lines') doc.text.source = 'both';
-  doc.lines.visible = true; doc.text.visible = true;
+  const T = curText();
+  if (T.source === 'lines') T.source = 'both';
+  doc.lines.visible = true; T.visible = true;
   ui.tab = 'text'; buildTabs(); buildPanel(); setView('text'); scheduleText(0); queueHistory();
   toast('The words now fill the vector shapes. Change the words in the Text art panel.', { label: 'Undo', fn: undo });
 }
 
 /* ---------------- the PDF for print carries the Vector layer ---------------- */
-const vectorInPrint = () => !!(doc.lines.visible && (doc.lines.paths.length || doc.objects.some((q) => q.layer !== 'photo' && !q.hidden)));
+/* a vector layer that is shown and has something on it */
+const vecDrawn = (id) => !!(layerOf(id).visible && (vecPaths(id).length || objsOn(id).some((q) => !q.hidden)));
+/* the ids of the vector layers that go into print, top first */
+const vecPrintIds = () => doc.order.filter((id) => kindOf(id) === 'lines' && vecDrawn(id));
+const vectorInPrint = () => vecPrintIds().length > 0;
 /* the text art drawn without paper (tc), with the Vector layer under or over it as in the layer order, at the same size */
 function withVector(tc) {
   if (!vectorInPrint()) return tc;
   const s = tc.width / artGeom(1).TW, gs = artGeom(s);
   const c = mk(tc.width, tc.height);
-  composeTo(c.getContext('2d'), Object.assign({}, gs, { TW: tc.width, TH: tc.height }), { text: tc, vector: vectorCanvas(gs, 1) }, { only: ['text', 'lines'], ground: doc.out.transparent ? null : 'paper' });
+  composeTo(c.getContext('2d'), Object.assign({}, gs, { TW: tc.width, TH: tc.height }), vecLayersInto({ text: tc, lines: vectorCanvas(gs, 1) }, gs, 1), { only: ['text', 'lines'], ground: doc.out.transparent ? null : 'paper' });
   return c;
 }

@@ -3,8 +3,9 @@
 /* ---------------- the discovery wall ----------------
    Every style at once, drawn with the picture and the words you already have, so you can see what
    each one would do instead of trying them one by one. Picking a tile is the same as picking the
-   style in the panel: the shared settings and the words come across. Tiles are drawn a few
-   milliseconds at a time (sliceThumbs), so the window never blocks the main artwork. */
+   style in the panel: the shared settings and the words come across. Before Apply text art each tile
+   shows the first look that style starts with, as a style tile in the panel gives it (firstLook).
+   Tiles are drawn a few milliseconds at a time (sliceThumbs), so the window never blocks the main artwork. */
 const wallState = { with: true, q: '' };
 function wallStyles() {
   const q = wallState.q.trim().toLowerCase();
@@ -16,15 +17,17 @@ let wallJob = 0;
 function openWall() {
   if (!src) return;
   closeMenus();
-  const cur = curLayer();
-  if (!cur) return;
+  const cur = curLayer(), T = curText(), fresh = !T.applied;
+  if (!cur && !fresh) return;
+  // before Apply no style is in use: each tile starts from the look read from the picture now
+  const sg = fresh ? suggestFor(shapeSrc(T)) : null, main = curTextId() === 'text';
   openDialog('Every style', (body, d) => {
     d.classList.add('wall-dlg');
     const top = el('div', 'wall-top');
     const find = el('input', 'field wall-find'); find.type = 'search'; find.placeholder = 'Find a style';
     find.setAttribute('aria-label', 'Find a style'); find.value = wallState.q;
     find.oninput = () => { wallState.q = find.value; draw(); };
-    const other = activeLayers().filter((L) => L !== cur).length;
+    const other = fresh ? 0 : activeLayers().filter((L) => L !== cur).length;
     top.appendChild(find);
     if (other) {
       const t = el('label', 'wall-with');
@@ -34,7 +37,8 @@ function openWall() {
       top.appendChild(t);
     }
     const grid = el('div', 'wall');
-    const note = el('p', 'note', 'These are drawn from your picture and your words. Click one to use it. Your settings that every style shares, such as the color and the letters, come with you.');
+    const note = el('p', 'note', fresh ? 'These are drawn from your picture, as each style starts. Click one to start with it.'
+      : 'These are drawn from your picture and your words. Click one to use it. Your settings that every style shares, such as the color and the letters, come with you.');
     body.append(top, grid, note);
 
     // tiles take the shape of the artboard, kept between wide and a little tall, so the art fills its tile
@@ -46,7 +50,7 @@ function openWall() {
       const shots = [];
       const add = (k, m) => {
         const b = el('button', 'wall-t' + (m.plugin ? ' plug' : '')); b.type = 'button';
-        const on = cur.mode === k;
+        const on = !fresh && cur.mode === k;
         b.setAttribute('aria-pressed', String(on));
         if (on) b.classList.add('on');
         const c = el('canvas'); c.width = cw; c.height = chh; c.style.aspectRatio = cw + ' / ' + chh; c.setAttribute('aria-hidden', 'true');
@@ -64,17 +68,22 @@ function openWall() {
         b.append(pic, name);
         b.title = m.about || (m.plugin && m.plugin.description) || m.name;
         b.setAttribute('aria-label', (on ? 'Keep ' : 'Use ') + m.name);
-        b.onclick = () => { closeDialog(); if (!on) setLayerStyle(k); };
+        // before Apply a click starts the text art in that style, as the style tiles do
+        b.onclick = () => { closeDialog(); if (fresh) usePluginStyle(k); else if (!on) setLayerStyle(k); };
         grid.appendChild(b);
-        const v = on ? cur : layerInStyle(cur, k);
-        if (!v || needLines) return;
+        if (needLines) return;
+        const first = fresh ? firstLook(T, k, sg, main) : null;
+        const v = first ? first.L : on ? cur : layerInStyle(cur, k);
+        if (!v) return;
+        // the main text art takes the paper of its first look
+        const over = first && main ? Object.assign({ paper: first.paper }, recipeGround(first)) : {};
         let list = [v];
-        if (wallState.with) {
+        if (wallState.with && !fresh) {
           list = activeLayers().map((x) => (x === cur ? v : x));
           if (!list.includes(v)) list = list.concat([v]);
         }
         // the whole picture fits in the tile, so nothing is cut off at the top or the sides
-        shots.push(() => [c, sceneFor(list, 240 / doc.out.width, { coarse: 3.4 }), { contain: true }]);
+        shots.push(() => [c, sceneFor(list, 240 / doc.out.width, Object.assign({ coarse: 3.4 }, over)), { contain: true }]);
       };
       core.forEach(([k, m]) => add(k, m));
       if (extra.length) {

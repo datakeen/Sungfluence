@@ -47,14 +47,19 @@ const check = (ok, msg, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg +
   const fresh = await A(() => window.__sungfluence.newLayer('flow', {}));
   check(fresh.size === 15 && fresh.autoSpace === true, 'a new layer starts with the lines kept clear', fresh.size + ' px');
 
-  // ---- the number box ----
+  // ---- the number box: a text box that takes a number or a sum (see Sums in number boxes in CHANGELOG.md) ----
   await A(() => { const S = window.__sungfluence; S.setLayerStyle('flow'); S.curLayer().size = 11; S.buildPanel(); });
   const box = await p.locator('#c-size-n').first();
-  check(await box.getAttribute('type') === 'number', 'the letter size has a box to type in');
-  check(+(await box.getAttribute('max')) >= 400, 'the box goes well past the top of the slider', await box.getAttribute('max'));
-  await box.fill('120');
+  const kind = await box.evaluate((e) => e.tagName + ' ' + e.inputMode);
+  check(kind === 'INPUT decimal', 'the letter size has a box to type in', kind);
+  const top = +(await p.locator('#c-size').first().getAttribute('max'));
+  await box.fill(String(top * 4)); await box.press('Enter');
   await p.waitForTimeout(400); await wait(p);
-  check(await A(() => window.__sungfluence.curLayer().size) === 120, 'typing a size sets it');
+  const past = await A(() => window.__sungfluence.curLayer().size);
+  check(top > 0 && past === top * 4, 'the box goes well past the top of the slider', past + ' px, slider top ' + top);
+  await box.fill('240/2'); await box.press('Enter');
+  await p.waitForTimeout(400); await wait(p);
+  check(await A(() => window.__sungfluence.curLayer().size) === 120, 'typing a size sets it, a sum too (240/2)');
   check(await A(() => window.__sungfluence.out.layers[0].items.length) > 0, 'the picture is drawn at the typed size');
 
   // ---- the sharp redraw when zoomed in ----

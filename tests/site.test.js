@@ -5,7 +5,10 @@
 // worker at the root retires the old offline copy. Also: the built pages work opened from disk (file://), the
 // template in site/ moves on to them or says how to build them, the name in the hero never runs into the art (even
 // without its font), a picture that fails leaves a quiet pattern instead of an empty box, and the slider offers the
-// Word cloud. The Background choice (Paper, Checker, Black, White) shows transparent copies of the art on a checkerboard
+// Word cloud. For search engines: every page has its own title, description, canonical address and sharing card, one h1
+// and headings in order, alt text on every picture and link text that says where it goes; the sitemap lists every page
+// and the web app; and the short guide pages show a real example made in SungFluence, load fast and work on a phone.
+// The Background choice (Paper, Checker, Black, White) shows transparent copies of the art on a checkerboard
 // in the greys of the art's own paper, and art that reads on black and on white; it loads them only when picked,
 // works by keyboard and from disk, and is remembered. Run `npm run build` first.
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -41,14 +44,15 @@ const OUT = site.OUT, BASE = site.BASE;
   // ---- links: local ones point to files that exist, outside ones only to the project's own places ----
   const ALLOWED = /^https:\/\/(github\.com\/datakeen\/Sungfluence|sourceforge\.net\/projects\/sungfluence|datakeen\.github\.io\/Sungfluence\/|schema\.org|www\.gnu\.org\/licenses\/|gc\.zgo\.at\/count\.js$)/; // the last one is the website's visit counter
   const bad = [];
-  for (const page of ['index.html', '404.html']) {
+  const PAGES = fs.readdirSync(OUT).filter((f) => /\.html$/.test(f));
+  for (const page of PAGES) {
     const html = fs.readFileSync(path.join(OUT, page), 'utf8');
     if (/\{\{[A-Z_]+\}\}/.test(html)) bad.push(page + ': unfilled placeholder');
     for (const m of html.matchAll(/(?:href|src|content)="([^"]+)"/g)) {
       const u = m[1];
       if (/og:image:type"\s*$/.test(html.slice(Math.max(0, m.index - 40), m.index))) continue;
       if (/^(#|mailto:|data:)/.test(u) || !/[/.]/.test(u) || /\s/.test(u)) continue;
-      if (/^https?:/.test(u)) { if (!ALLOWED.test(u)) bad.push(page + ': ' + u); continue; }
+      if (/^https?:/.test(u)) { if (!ALLOWED.test(u) && page !== 'credits.html') bad.push(page + ': ' + u); continue; } // the credits link each project's own home
       let rel = u.split(/[?#]/)[0];
       if (rel.startsWith(BASE)) rel = rel.slice(BASE.length); else if (rel.startsWith('/')) { bad.push(page + ': ' + u + ' is outside ' + BASE); continue; }
       if (page === '404.html' && !u.startsWith(BASE) && !/^https?:/.test(u)) { bad.push('404.html: ' + u + ' is relative, but 404.html is served at any depth'); continue; }
@@ -57,9 +61,67 @@ const OUT = site.OUT, BASE = site.BASE;
     }
     for (const m of html.matchAll(/href="#([^"]+)"/g)) if (!html.includes('id="' + m[1] + '"')) bad.push(page + ': #' + m[1]);
   }
-  check(!bad.length, 'every link and picture on the website and the 404 page is valid', bad.join(' | ') || 'all good');
+  check(!bad.length, 'every link and picture on every page of the website is valid', bad.join(' | ') || 'all good');
   const css = fs.readFileSync(path.join(OUT, 'site.css'), 'utf8');
   for (const m of css.matchAll(/url\('([^']+)'\)/g)) check(fs.existsSync(path.join(OUT, m[1])), 'site.css finds ' + m[1]);
+
+  // ---- for search engines ----
+  const guides = site.readGuides();
+  check(guides.length >= 4 && ['photo-to-word-cloud', 'text-portrait', 'ascii-art-from-photo', 'urdu-calligram'].every((n) => guides.some((g) => g.name === n) && fs.existsSync(path.join(OUT, n + '.html'))),
+    'the guide pages people search for are built: photo to word cloud, text portrait, ASCII art from a photo, Urdu calligram', guides.map((g) => g.name).join(', '));
+  const indexable = site.sitePages(OUT).map((u) => u || 'index.html');
+  const seo = [], titles = new Map(), descs = new Map();
+  const attrOf = (html, re) => { const m = re.exec(html); return m ? m[1] : null; };
+  for (const page of PAGES) {
+    const html = fs.readFileSync(path.join(OUT, page), 'utf8'), bad = (m) => seo.push(page + ': ' + m);
+    const body = html.slice(html.indexOf('<body'));
+    // every picture has an alt (empty only for decoration next to its own words), and a size, so the page does not jump
+    for (const m of body.matchAll(/<img\b[^>]*>/g)) {
+      if (!/\salt="/.test(m[0])) bad('a picture without alt: ' + m[0].slice(0, 60));
+      if (!/\swidth="\d+"/.test(m[0]) || !/\sheight="\d+"/.test(m[0])) bad('a picture without its size: ' + m[0].slice(0, 60));
+    }
+    // links say where they go
+    for (const m of body.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)) {
+      const words = m[2].replace(/<[^>]+>/g, '').replace(/&[a-z]+;|→/g, '').trim();
+      if (!words && !/aria-label="[^"]{3,}"/.test(m[1])) bad('a link without words: ' + m[1].slice(0, 50));
+      if (/^(here|click here|more|read more|link|this)$/i.test(words)) bad('a link that only says "' + words + '"');
+    }
+    // one h1, and no heading skips a level
+    const hs = Array.from(body.matchAll(/<h([1-6])\b/g), (m) => +m[1]);
+    if (page !== 'credits.html' && hs.filter((h) => h === 1).length !== 1) bad(hs.filter((h) => h === 1).length + ' h1');
+    for (let i = 1; i < hs.length; i++) if (hs[i] > hs[i - 1] + 1) { bad('h' + hs[i - 1] + ' then h' + hs[i]); break; }
+    if (!indexable.includes(page)) continue;
+    const title = attrOf(html, /<title>([^<]+)<\/title>/), desc = attrOf(html, /<meta name="description" content="([^"]+)"/);
+    const url = site.SITE + (page === 'index.html' ? '' : page);
+    if (!title || title.length < 15 || title.length > 70) bad('title of ' + (title || '').length + ' characters');
+    if (!desc || desc.length < 70 || desc.length > 170) bad('description of ' + (desc || '').length + ' characters');
+    if (titles.has(title)) bad('same title as ' + titles.get(title)); else titles.set(title, page);
+    if (descs.has(desc)) bad('same description as ' + descs.get(desc)); else descs.set(desc, page);
+    if (attrOf(html, /<link rel="canonical" href="([^"]+)"/) !== url) bad('canonical is not ' + url);
+    for (const k of ['og:title', 'og:description', 'og:url', 'og:image']) if (!attrOf(html, new RegExp('<meta property="' + k + '" content="([^"]+)"'))) bad('no ' + k);
+    if (attrOf(html, /<meta property="og:url" content="([^"]+)"/) !== url) bad('og:url is not ' + url);
+    if (attrOf(html, /<meta name="twitter:card" content="([^"]+)"/) !== 'summary_large_image') bad('no Twitter card');
+    for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) { try { JSON.parse(m[1]); } catch (e) { bad('structured data does not parse'); } }
+  }
+  check(!seo.length, 'every page: its own title and description, canonical address, sharing card, one h1, headings in order, alt text and sizes on pictures, and link text that says where it goes', seo.slice(0, 6).join(' | ') || PAGES.length + ' pages');
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(fs.readFileSync(path.join(OUT, 'index.html'), 'utf8'))[1]);
+  check(ld['@type'] === 'SoftwareApplication' && ld.name === 'SungFluence' && ld.description && ld.offers && ld.offers.price === '0' && /img\/app\.webp$/.test(ld.screenshot) && fs.existsSync(path.join(OUT, 'img', 'app.webp')),
+    'the home page describes the app as a free SoftwareApplication, with a description and a screenshot that exists', ld['@type']);
+  const map = fs.readFileSync(path.join(OUT, 'sitemap.xml'), 'utf8'), locs = Array.from(map.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1]);
+  const wantLocs = ['', 'try/', 'credits.html'].concat(guides.map((g) => g.name + '.html')).map((u) => site.SITE + u);
+  check(wantLocs.every((u) => locs.includes(u)) && locs.length === new Set(locs).size && !locs.some((u) => /404/.test(u)) && locs.every((u) => fs.existsSync(path.join(OUT, u.slice(site.SITE.length) || 'index.html')) || fs.existsSync(path.join(OUT, u.slice(site.SITE.length), 'index.html'))),
+    'the sitemap lists every page, the guides and the web app once each, all real, and not the 404 page', locs.length + ' addresses');
+  const robots = fs.readFileSync(path.join(OUT, 'robots.txt'), 'utf8');
+  check(/^User-agent: \*$/m.test(robots) && /^Allow: \/$/m.test(robots) && robots.includes('Sitemap: ' + site.SITE + 'sitemap.xml'), 'robots.txt lets search engines in and names the sitemap');
+  const tryHead = fs.readFileSync(path.join(OUT, 'try', 'index.html'), 'utf8');
+  check(/<title>SungFluence web app: [^<]+<\/title>/.test(tryHead) && tryHead.includes('<link rel="canonical" href="' + site.SITE + 'try/">') && /<meta name="description" content="[^"]{70,}"/.test(tryHead),
+    'the web app on the website has a title, a description and its own canonical address');
+  check(/noindex/.test(fs.readFileSync(path.join(OUT, '404.html'), 'utf8')), 'the 404 page asks not to be indexed');
+  const home = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  check(guides.every((g) => home.includes('href="' + g.name + '.html"')), 'the home page links every guide page');
+  // each guide shows a real example made in SungFluence (site/img/guide, drawn by npm run site:images), a small file
+  const ex = guides.map((g) => { const m = /src="(img\/guide\/[^"]+\.webp)"/.exec(g.body); const f = m && path.join(OUT, m[1]); return [g.name, f && fs.existsSync(f) ? fs.statSync(f).size : -1]; });
+  check(ex.every(([, n]) => n > 10 * 1024 && n < 200 * 1024), 'every guide page shows its own example made in SungFluence, under 200 KB', ex.map(([g, n]) => g + ' ' + Math.round(n / 1024) + ' KB').join(', '));
 
   const over = new Map();
   const server = await site.serve(0, over);
@@ -69,6 +131,27 @@ const OUT = site.OUT, BASE = site.BASE;
   // the website's visit counter (GoatCounter, no cookies) is the one outside address allowed, and only on the website
   const COUNTER = /^https:\/\/(gc\.zgo\.at|abilal\.goatcounter\.com)\//, counted = [];
   const watch = (ctx) => ctx.on('request', (r) => { const u = r.url(); if (COUNTER.test(u)) { counted.push(r.frame() ? r.frame().url() : ''); return; } if (!u.startsWith(origin) && !/^(data|blob|about|chrome-extension):/.test(u)) outside.push(u); });
+
+  // ---- the guide pages in a browser: they load fast, their pictures show, and they fit a phone ----
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: h } });
+    watch(ctx);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const found = [];
+    for (const g of guides) {
+      const res = await p.goto(HOME + g.name + '.html'); await p.waitForTimeout(900);
+      const r = await p.evaluate(() => ({
+        bytes: performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).reduce((n, e) => n + (e.encodedBodySize || 0), 0),
+        broken: Array.from(document.images).filter((i) => !(i.complete && i.naturalWidth > 0)).map((i) => i.getAttribute('src')),
+        wide: document.documentElement.scrollWidth > innerWidth, h1: document.querySelector('h1').textContent,
+        pair: (() => { const r = document.querySelector('.pair').getBoundingClientRect(); return r.top < innerHeight; })()
+      }));
+      if (res.status() !== 200 || r.broken.length || r.wide || r.bytes > 1000 * 1024 || !r.pair || r.h1 !== g.title) found.push(g.name + ' ' + JSON.stringify(r));
+      if (g.name === 'photo-to-word-cloud') await p.screenshot({ path: __dirname + '/out/site-guide-' + w + '.png', fullPage: true });
+    }
+    check(!found.length && !errs.length, w + ' px: the guide pages load under 1 MB, show the example in the first screen, every picture loads, nothing scrolls sideways', found.concat(errs).join(' | ') || guides.length + ' pages');
+    await ctx.close();
+  }
 
   // ---- the website ----
   {

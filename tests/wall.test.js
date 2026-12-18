@@ -8,6 +8,40 @@ let fails = 0;
 const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) fails++; };
 (async () => {
   const b = await launch();
+  // before Apply text art: each tile shows the first look its style starts with, and a click gives just that.
+  // The Halftone tile is the one that went wrong: it is drawn again after the click, as the style in use, and the
+  // two pictures must match. On the coffee sample, whose first look uses the words of its own Coffee set.
+  {
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 980 }, colorScheme: 'light' });
+    await ctx.route('https://fonts.googleapis.com/**', (r) => r.abort());
+    const p = await ctx.newPage();
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(require('url').pathToFileURL(path.resolve(__dirname, '../src/index.html')).href); await p.waitForTimeout(2000); await wait(p);
+    const A = (fn, arg) => p.evaluate(fn, arg);
+    await A(() => { window.__sungfluence.prefs.reveal = 'none'; });
+    // the tile's picture on a 24 by 24 grid of gray levels, once every tile is drawn
+    const tile = (label) => A(async (label) => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 60000 && document.querySelector('#dlg .wall-pic.wait')) await new Promise((r) => setTimeout(r, 100));
+      const btn = document.querySelector('#dlg .wall-t[aria-label="' + label + '"]');
+      if (!btn) return null;
+      const c = btn.querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, G = 24, sum = new Array(G * G).fill(0), n = new Array(G * G).fill(0);
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4, g = Math.floor(y / c.height * G) * G + Math.floor(x / c.width * G); sum[g] += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n[g]++; }
+      return { grid: sum.map((v, i) => v / n[i]), on: document.querySelectorAll('#dlg .wall-t.on').length, note: document.querySelector('#dlg .wall-dlg .note, #dlg p.note').textContent };
+    }, label);
+    await A(() => window.__sungfluence.openWall());
+    const before = await tile('Use Halftone');
+    check(!!before && before.on === 0 && /as each style starts/.test(before.note), 'before Apply no style is marked as in use, and the note says each tile is the look its style starts with');
+    await A(() => document.querySelector('#dlg .wall-t[aria-label="Use Halftone"]').click()); await wait(p); await p.waitForTimeout(300); await wait(p);
+    const got = await A(() => { const S = window.__sungfluence, L = S.curLayer(); return { applied: S.curText().applied, mode: L && L.mode, text: L && L.text }; });
+    check(got.applied && got.mode === 'halftone' && /^ESPRESSO CREMA/.test(got.text || ''), 'a click on the Halftone tile starts the text art in that style, in the coffee words: ' + JSON.stringify(got).slice(0, 120));
+    await A(() => window.__sungfluence.openWall());
+    const after = await tile('Keep Halftone');
+    const diff = before && after ? before.grid.reduce((t, v, i) => t + Math.abs(v - after.grid[i]), 0) / before.grid.length : 255;
+    check(diff < 2, 'the Halftone tile showed what the click gave (mean difference ' + diff.toFixed(2) + ' of 255)');
+    check(!errs.length, 'no page errors before Apply' + (errs.length ? ': ' + errs.join(' | ') : ''));
+    await ctx.close();
+  }
   const ctx = await b.newContext({ viewport: { width: 1440, height: 980 }, colorScheme: 'light' });
   await ctx.route('https://fonts.googleapis.com/**', (r) => r.abort());
   const p = await ctx.newPage();

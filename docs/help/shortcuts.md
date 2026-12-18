@@ -13,7 +13,8 @@ On a Mac, use Cmd where this page says Ctrl. Press **F1** at any time to open th
 | W | Magic wand |
 | L | Lasso |
 | B | Selection brush |
-| Y | Liquify, Alt restores |
+| Shift B | Layer mask brush, when the layer has a mask |
+| Y | Liquify, Alt restores (Alt thaws with Freeze) |
 | V | Select objects |
 | U | Shapes |
 | T | Text |
@@ -55,4 +56,6 @@ On a Mac, use Cmd where this page says Ctrl. Press **F1** at any time to open th
 | / | Compare with a divider |
 | Hold \ | Show the original photo |
 | F1 | Help and tutorial |
+| Alt ↑ / ↓ | Move the layer up or down, in the layer stack |
+| F2 | Rename the layer, in the layer stack |
 | Esc | Cancel, close menus |

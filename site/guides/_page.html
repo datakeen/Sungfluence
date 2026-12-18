@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The frame of every short guide page. npm run site fills it with each page in this folder and writes pages/<name>.html.
+     SPDX-License-Identifier: AGPL-3.0-or-later -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{G_TITLE}} · SungFluence</title>
+<meta name="description" content="{{G_DESC}}">
+<link rel="canonical" href="{{SITE}}{{G_NAME}}.html">
+<meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="SungFluence">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="{{G_TITLE}}">
+<meta property="og:description" content="{{G_DESC}}">
+<meta property="og:url" content="{{SITE}}{{G_NAME}}.html">
+<meta property="og:image" content="{{SITE}}og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A photo of a cup of coffee, and the same photo as a halftone made of letters by SungFluence">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{G_TITLE}}">
+<meta name="twitter:description" content="{{G_DESC}}">
+<meta name="twitter:image" content="{{SITE}}og.jpg">
+<meta name="twitter:image:alt" content="A photo of a cup of coffee, and the same photo as a halftone made of letters by SungFluence">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>
+/* the two fonts of the first screen load early on the web; a page opened from disk (file://) may not preload fonts */
+if (location.protocol !== 'file:') ['playfair-display', 'inter'].forEach(function (f) {
+  var l = document.createElement('link'); l.rel = 'preload'; l.as = 'font'; l.type = 'font/woff2'; l.crossOrigin = '';
+  l.href = 'fonts/' + f + '-latin-wght-normal.woff2'; document.head.appendChild(l);
+});
+</script>
+<link rel="stylesheet" href="site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"SungFluence","item":"{{SITE}}"},{"@type":"ListItem","position":2,"name":"{{G_TITLE}}","item":"{{SITE}}{{G_NAME}}.html"}]}</script>
+<!-- visit counter for the website only (not the web app): no cookies, nothing about the visitor is stored -->
+<script data-goatcounter="https://abilal.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar credits-bar" id="top">
+  <div class="bar-in">
+    <a class="logo" href="./" aria-label="SungFluence home"><img src="icon-64.png" alt="" width="28" height="28"><span>Sung<b>Fluence</b></span></a>
+    <a class="btn btn-small btn-gold" href="https://sourceforge.net/projects/sungfluence/files/latest/download">Download</a>
+  </div>
+</header>
+
+<main id="main" class="guide">
+{{G_BODY}}
+  <div class="cta">
+    <a class="btn btn-gold" href="try/">Try it in your browser<span aria-hidden="true" class="arr">→</span></a>
+    <a class="btn btn-line" href="https://sourceforge.net/projects/sungfluence/files/latest/download">Download SungFluence, free</a>
+  </div>
+  <p class="guide-note">SungFluence is free and open source, for Windows, macOS, Linux and the browser. It works offline, and your photos never leave your computer. <a href="./">See every style on the home page</a>.</p>
+  <nav class="guide-more" aria-labelledby="more-guides">
+    <h2 id="more-guides">More to make</h2>
+    <ul>{{GUIDE_LIST}}</ul>
+  </nav>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <a class="logo" href="./"><img src="icon-64.png" alt="" width="24" height="24"><span>Sung<b>Fluence</b></span></a>
+    <p>Free and open source software under the <a href="https://github.com/datakeen/Sungfluence/blob/main/LICENSE">GNU Affero General Public License</a>, version 3 or later. This website uses no cookies. It counts visits with GoatCounter, which stores nothing about you.</p>
+    <nav aria-label="More"><a href="./">Home</a><a href="try/">Web app</a><a href="https://github.com/datakeen/Sungfluence/blob/main/docs/help/index.md">Help</a><a href="credits.html">Credits</a></nav>
+  </div>
+</footer>
+</body>
+</html>

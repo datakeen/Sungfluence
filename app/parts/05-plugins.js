@@ -34,8 +34,9 @@ function addPluginMode(key, def) {
 function dropPluginMode(key) {
   delete MODES[key];
   let changed = false;
-  doc.text.layers = doc.text.layers.map((L) => { if (L.mode !== key) return L; changed = true; return newLayer('rows', L.text ? { text: L.text } : {}); });
-  if (changed) { buildPanel(); queueHistory(); scheduleText(0); }
+  // every text art layer that used the style gets Rows in its place
+  textIds().forEach((id) => { const T = layerOf(id); let mine = false; T.layers = T.layers.map((L) => { if (L.mode !== key) return L; mine = changed = true; return newLayer('rows', L.text ? { text: L.text } : {}); }); if (mine) scheduleText(0, id); });
+  if (changed) { buildPanel(); queueHistory(); }
 }
 C.plugins().forEach(({ key, def }) => { builtinPlugins.add(key); addPluginMode(key, def); });
 C.onPlugin((ev, def, info) => {
@@ -116,9 +117,9 @@ function removeUserPlugin(id) {
 function usePluginStyle(key) {
   if (!MODES[key]) return;
   // a style that writes along lines asks for lines first, as it does once text art is applied
-  if (!doc.text.applied && (MODES[key].lines || MODES[key].usesLines) && !doc.lines.paths.length) { askForLines(key); return; }
+  if (!curText().applied && (MODES[key].lines || MODES[key].usesLines) && !doc.lines.paths.length) { askForLines(key); return; }
   revealSoon();
-  if (!doc.text.applied) {
+  if (!curText().applied) {
     // the first look of Apply text art, in the style that was picked
     applyTextArt(key);
     return;

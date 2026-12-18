@@ -51,6 +51,27 @@ function measure(s, size, weight, fam) {
   }
   return w;
 }
+/* The engine places a piece of text by the middle line of its letters (textBaseline 'middle'), and the canvas sets
+   the letters on their baseline this share of the letter size below that line. Each font has its own share. Files
+   that draw letters from the font outlines, or on their baseline (PDF, EPS, SVG), use it to put every letter where
+   the canvas does. It is measured on the canvas itself, and kept once the font has loaded. */
+const midCache = new Map();
+function midline(fam, weight) {
+  fam = fam || 'sans';
+  const key = fam + '|' + (weight || 400);
+  let v = midCache.get(key);
+  if (v !== undefined) return v;
+  const font = fontStr(100, weight, fam), tb = mctx.textBaseline;
+  mctx.font = font;
+  mctx.textBaseline = 'alphabetic'; const a = mctx.measureText('H').actualBoundingBoxAscent;
+  mctx.textBaseline = 'middle'; const m = mctx.measureText('H').actualBoundingBoxAscent;
+  mctx.textBaseline = tb;
+  v = Number.isFinite(a - m) ? (a - m) / 100 : 0.3;
+  const set = (typeof document !== 'undefined' && document.fonts) || (typeof self !== 'undefined' && self.fonts) || null;
+  let ready = true; try { ready = !set || set.check(font); } catch (e) { ready = true; }
+  if (ready) midCache.set(key, v);
+  return v;
+}
 
 /* ---------- source image ---------- */
 /* Heavy photo steps are generators that yield now and then, so the app can run them in short slices
@@ -574,14 +595,40 @@ function paletteColors(P) {
   const list = own || PALETTES[P.palette] || PALETTES.Sunset;
   return P.paletteFlip ? list.slice().reverse() : list;
 }
-function paletteAt(P, t) {
-  const list = paletteColors(P);
+function paletteAt(P, t, given) {
+  const list = given || paletteColors(P);
   const x = clamp(t, 0, 1) * (list.length - 1);
   const i = Math.min(list.length - 2, Math.floor(x)), f = x - i;
   if (P.paletteSteps) return list[Math.round(x)];
   const a = parseHex(list[i]), b = parseHex(list[i + 1]);
   const c = mix(a, b, f);
   return toHex(c[0], c[1], c[2]);
+}
+/* The two inks of Duotone: [Shadows, Highlights], or [Start, End] when the colors run across the page. An ink that
+   is not chosen follows the paper. Across the tones, the parts with the most ink get the plain ink of the paper and
+   the others orange: black shadows on light paper, warm white highlights on dark paper. Across the page, the run
+   starts in the plain ink and ends in orange. On dark paper, with one ink chosen, the other one is never too close
+   to it, so Duotone always shows two colors: it takes the next color of its list instead. Across the tones it also
+   keeps the shadows darker than the highlights where it can, as on light paper. */
+function duoInks(S, P) {
+  const runs = COLOR_RUNS.includes(P.colorRun), plain = S.dark ? '#f2efe6' : '#111111';
+  const def = S.dark && !runs ? ['#d9732e', plain] : [plain, '#d9732e'];
+  const a = P.inkColor || null, b = P.inkColor2 || null;
+  if (!S.dark || !a === !b) return [a || def[0], b || def[1]];
+  const far = (h, k, r) => { const p = parseHex(h), q = parseHex(k); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) >= r; };
+  // Across the tones the two inks mix in the middle tones, and Fit brings close inks closer still. So there the
+  // first ink well apart from the chosen one (0.25) wins, then one that is only not too close (0.16). The Gold ink
+  // (#e8a33d) is 0.21 from the orange, and a face in the two reads as one gold.
+  const wide = runs ? 0.16 : 0.25;
+  // i: the ink not chosen (0 Shadows or Start, 1 Highlights or End), other: the chosen one. Shadows tries the orange,
+  // then near black. Highlights tries the warm white, then the orange. Each end of a run tries its own color, then
+  // the other end's.
+  const pick = (i, other) => {
+    const list = runs ? [def[i], def[1 - i]] : i ? [def[1], def[0]] : [def[0], '#111111'];
+    const order = (c) => runs || (i ? lightnessOf(c) > lightnessOf(other) : lightnessOf(c) < lightnessOf(other));
+    return list.find((c) => far(c, other, wide) && order(c)) || list.find((c) => far(c, other, 0.16) && order(c)) || list.find((c) => far(c, other, 0.16)) || def[i];
+  };
+  return a ? [a, pick(1, a)] : [pick(0, b), b];
 }
 function colorFor(S, P, rgb, inkAmt) {
   const mode = P.color || 'ink', F = P.__fit;
@@ -600,13 +647,42 @@ function colorFor(S, P, rgb, inkAmt) {
     const c = mix(paper, parseHex(fitted), clamp(0.25 + 0.75 * inkAmt, 0, 1));
     return toHex(c[0], c[1], c[2]);
   }
-  if (mode === 'palette') return fitHex(F, paletteAt(P, inkAmt), true);
+  // Palette and Duotone follow the tones of the picture, not the amount of ink. On dark paper the most ink sits
+  // on the light parts, so the amount is turned around there: the Shadows ink and the last color of a set always
+  // go to the dark parts of the picture.
+  const dk = clamp(S.dark ? 1 - inkAmt : inkAmt, 0, 1);
+  if (mode === 'palette') return fitHex(F, paletteAt(P, dk), true);
   if (mode === 'duotone') {
-    const c2 = parseHex(P.inkColor2 || '#d9732e');
-    const c = mix(c2, parseHex(ink), clamp(inkAmt, 0, 1));
+    const [shadows, highlights] = duoInks(S, P);
+    const c = mix(parseHex(highlights), parseHex(shadows), dk);
     return fitHex(F, toHex(c[0], c[1], c[2]), true);
   }
   return fitHex(F, ink);
+}
+
+/* Colors by place on the page: a palette or a two-color scheme can run left to right, top to bottom or from
+   the middle out, instead of across the tones. u and v are the item's place, 0 to 1. The tones still show through
+   the size and number of the letters. Palette colors too close to the paper are left out, so no part of the
+   picture fades into the paper only because of where it is. */
+const COLOR_RUNS = ['x', 'y', 'radial'];
+const runsByPlace = (P) => (P.color === 'palette' || P.color === 'duotone') && COLOR_RUNS.includes(P.colorRun);
+function placeT(P, u, v) {
+  if (P.colorRun === 'x') return clamp(u, 0, 1);
+  if (P.colorRun === 'y') return clamp(v, 0, 1);
+  return clamp(Math.hypot(u - 0.5, v - 0.5) / Math.SQRT1_2, 0, 1);
+}
+function placeList(P) {
+  const list = paletteColors(P), paper = P.paper || '#ffffff';
+  const seen = list.filter((c) => contrastRatio(c, paper) >= 1.6);
+  return seen.length >= 2 ? seen : list;
+}
+function colorAtPlace(S, P, u, v, list) {
+  const t = placeT(P, u, v), F = P.__fit;
+  if (P.color === 'palette') return fitHex(F, paletteAt(P, t, list), true);
+  // two colors: the first one (Start) where the run starts, the second (End) where it ends
+  const [start, end] = duoInks(S, P);
+  const c = mix(parseHex(start), parseHex(end), t);
+  return fitHex(F, toHex(c[0], c[1], c[2]), true);
 }
 
 /* region filter: which parts of the picture this layer may draw on */
@@ -746,6 +822,52 @@ function rowStart(row) {
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
+/* Where a row of a Text portrait starts in its text: a distance along the text, at the size its letters are set
+   (the phase of the row). want is where the row would start, or null for any place; L is the length of the text
+   and recent holds the phases of the rows just above, the nearest first. A row that starts close to one of them
+   repeats its words a little to one side, and a few such rows line the words, or the spaces between them, up
+   in stripes or columns down the art. So that row starts at another place, picked by a hash of the row, so the
+   places follow no pattern. It keeps more than tol away from the starts of the ROW_NEAR rows above it, and
+   twice tol from the row just above, where a repeat shows most. It also keeps clear of the starts of the rows
+   above those, up to ROW_MEMORY rows up, by less the further up they are: two thirds of tol from the 7th row
+   up, a quarter of tol from the 12th. So a row does not start just as one a few rows further up did. Where no
+   place it tries is that far, it takes the one furthest away. A text of a few letters has no room for all of
+   that, and its rows then come back to where one of the rows 7 to 12 above started, about as often to each.
+   snap, if given, moves a place to the start of its letter. alike, if given, tells when two places start with
+   the same letters, such as a word that comes twice in the text: two such rows start alike. A text made of
+   copies of one part (per long) starts alike at the same place in any copy. */
+const ROW_NEAR = 6, ROW_MEMORY = 12;
+function rowPhase(row, want, L, per, tol, recent, snap, alike) {
+  const far = (f) => { let m = Infinity; recent.forEach((g, i) => { const d = Math.abs(f - g) % per; m = Math.min(m, alike && alike(f, g) ? 0 : Math.min(d, per - d) / (i < ROW_NEAR ? 1 + 1 / (i + 1) : 2 / (i - 3))); }); return m; };
+  if (want !== null && far(want) >= tol) return want;
+  let best = want === null ? 0 : want, bestD = want === null ? -1 : far(want);
+  for (let k = 1; k <= 16; k++) {
+    let f = rowStart(row * 17 + k) * L;
+    if (snap) f = snap(f);
+    const d = far(f);
+    if (d >= tol) return f;
+    if (d > bestD) { best = f; bestD = d; }
+  }
+  return best;
+}
+/* the index of the piece (letter or word) that holds place f along a text, from the places where they start */
+function pieceAt(pos, n, f) {
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pos[m] <= f) lo = m; else hi = m - 1; }
+  return lo;
+}
+/* the fewest pieces after which a text repeats itself (keys: one string per piece), so a text typed as
+   copies of one part counts as that part */
+function textPeriod(keys) {
+  const n = keys.length;
+  for (let d = 1; d < n; d++) {
+    if (n % d) continue;
+    let ok = true;
+    for (let i = d; i < n && ok; i++) ok = keys[i] === keys[i - d];
+    if (ok) return d;
+  }
+  return n;
+}
 /* text stream that loops forever. With opts.emph it also carries the mark typed around each letter,
    which the styles read from st.e straight after calling next(). */
 function stream(text, opts) {
@@ -782,6 +904,9 @@ function stream(text, opts) {
       i = Math.floor(clamp(f, 0, 0.9999) * n);
       if (!exact) for (let k = 0; k < n && list[(i + n - 1) % n][0] !== ' '; k++) i++;
     },
+    // the letter it reads next, counted from the start of the text, and a jump to letter k
+    at() { return i % list.length; },
+    go(k) { const n = list.length; i = ((Math.floor(k) % n) + n) % n; },
     marked: list.some((q) => q[1]),
     chars
   };
@@ -1052,74 +1177,118 @@ function* modeFlowRows(S, P, W, H, R) {
   let _op = 0;
   const fam = P.font || 'sans';
   const base = P.size || 14;
-  // a whole number of pixels from row to row, at the size being drawn: with rows that nearly touch, a spacing
-  // with a fraction left a one pixel gap every few rows, a thin line across the art in large exports
-  const lineH0 = base * (P.leading || 1.0), lineH = lineH0 >= 6 ? Math.round(lineH0) : lineH0;
+  // a whole number of pixels from row to row, at full size: with rows that nearly touch, a spacing with a
+  // fraction left a one pixel gap every few rows, a thin line across the art in large exports. A preview (sk,
+  // its scale) rounds in the same full-size pixels, so it has as many rows as its export, and the same letters
+  // and words in each row. Sizes that follow the tone are rounded the same way.
+  const sk = P.__scale || 1, lineH0 = base * (P.leading || 1.0), lineH = lineH0 / sk >= 6 ? Math.round(lineH0 / sk) * sk : lineH0;
+  const halfAt = (v) => halfPx(v / sk) * sk;
   const st = stream(P.text, { upper: P.upper, sep: P.sep ?? ' ', emph: P.emph !== false });
   const items = [];
   const text = String(P.text || '');
+  // Where each row starts in the text. A text shorter than two rows (four with marks) comes round again
+  // within a row or two. If it read on from row to row, each row would start the same step further along:
+  // the same words would come back a little to one side a few rows down, in diagonal stripes, and where the
+  // step nearly fits the text, in straight columns of spaces. So each row of such a text starts at its own
+  // place, picked by a hash of the row (rowPhase); the first row starts at the start. A longer text reads
+  // on from row to row, unless that would start a row where one of the rows just above it started: then
+  // that row starts at another place.
+  // rowPhase keeps the start of a row tol away from the starts of the six rows above it, and further from
+  // the nearer ones, and less far from the six rows above those: about 22 times tol in all, counting both
+  // sides. With tol at most a 34th of the text (ROWS_ROOM), over a third of the text stays open for the next
+  // row to start in. A text of a few letters has no such room: there tol is a quarter of the letter size, more
+  // than its rows can keep, so each row starts where it is furthest from the rows above.
+  const ROWS_ROOM = 34, recent = [];
+  const shortOf = (per) => per < 2 * W || (st.marked && per < 4 * W);
+  const tolOf = (per) => Math.min(2 * base, Math.max(per / ROWS_ROOM, base / 4));
   if (RTL.test(text)) {
     // Urdu and Arabic: whole words from right to left, so the letters stay joined
     const f2 = famFor(text, fam), k = famScale(f2);
     const words = P.emph !== false ? emphWords(String(P.text || ''), / /) : text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).map((w) => ({ w, e: null }));
-    let wi = 0;
+    // where each word starts along the text, at the size it is set. A row that starts at another place than
+    // where the last row ended starts inside a word: the right edge of the art cuts that word, as the left
+    // edge cuts the last word of a row. Rows that all began with a whole word at the right edge would line up
+    // the gaps between the words, each time the text comes round again.
+    const m = words.length, wpos = new Float64Array(m + 1);
+    for (let j = 0; j < m; j++) {
+      const sz = emphSize(words[j].e, base * k), wg = emphWeight(words[j].e, P.weight || 400);
+      wpos[j + 1] = wpos[j] + Math.max(measure(words[j].w, sz, wg, f2) + measure(' ', sz, wg, f2) + (P.tracking || 0) * base, sz * 0.5);
+    }
+    const L = wpos[m], per = wpos[textPeriod(words.map((q) => q.w + JSON.stringify(q.e)))], tol = tolOf(per);
+    const shortText = shortOf(per);
+    let wi = 0, row = 0;
     const lh = lineH * (f2 === 'nastaliq' ? 1.3 : 1);
     for (let y = lh / 2; y < H + lh / 2; y += lh) { if ((++_op & 1) === 0) yield (y / H);
-      let x = W;
+      let x = W, ph = 0;
+      if (row > 0) {
+        const want = shortText ? null : wpos[wi % m];
+        ph = rowPhase(row, want, L, per, tol, recent);
+        if (ph !== want) { const j = pieceAt(wpos, m, ph); wi = j; x = W + ph - wpos[j]; }
+      }
+      recent.unshift(ph); recent.length = Math.min(recent.length, ROW_MEMORY);
+      row++;
       while (x > 0) {
         const pick = words[wi++ % words.length], s = pick.w, e = pick.e;
         const v = clamp(y / H, 0, 1), t = S.inkAt(clamp((x - base) / W, 0, 1), v);
         let size = base * k, weight = P.weight || 400;
-        if (P.sizeMod) size = halfPx(size * (0.45 + 0.55 * Math.pow(t, 0.8)));
+        if (P.sizeMod) size = halfAt(size * (0.45 + 0.55 * Math.pow(t, 0.8)));
         if (P.weightMod) weight = t > 0.5 ? 700 : 400;
         size = emphSize(e, size); weight = emphWeight(e, weight);
         const w = measure(s, size, weight, f2), sp = measure(' ', size, weight, f2) + (P.tracking || 0) * base;
         const b = S.box(clamp((x - w) / W, 0, 1), clamp((y - size * 0.4) / H, 0, 1), clamp(x / W, 0, 1), clamp((y + size * 0.4) / H, 0, 1));
-        if (regionOK(P, b.ink) && b.ink > (P.minInk ?? 0.02)) items.push(emphItem({ t: 'text', s, x: x - w, y, size, font: f2, weight, fill: colorFor(S, P, [b.r, b.g, b.b], b.ink) }, e));
+        if (x - w < W && regionOK(P, b.ink) && b.ink > (P.minInk ?? 0.02)) items.push(emphItem({ t: 'text', s, x: x - w, y, size, font: f2, weight, fill: colorFor(S, P, [b.r, b.g, b.b], b.ink) }, e));
         x -= Math.max(w + sp, size * 0.5);
       }
     }
     return { items };
   }
-  // A short text, or one with marks, repeats on every row. Picked up where the last row ended, each row
-  // starts the same step further along, and its letters and marked words line up in diagonal stripes. So
-  // each row starts at its own place in the text instead, picked by a hash of the row so the places follow
-  // no pattern. A very short text may start a row inside a word: with only a few words to start from, rows
-  // starting on the same word would still line up. The first row starts at the start. A long plain text
-  // keeps reading on from row to row.
-  const textW = st.chars.length * base * 0.5, shortText = textW < W * 0.3 || (st.marked && textW < W * 4);
+  // where each letter starts along the text, at the size it is set. A row starts at the edge with a whole
+  // letter, often inside a word: rows that all began with a whole word would line up the gaps between the
+  // words, each time the text comes round again. A text with fewer than 48 letters before it repeats has too
+  // few letters to start from, so its rows start at any point along the text, a little left of the edge by
+  // their own amounts. That counts the letters of one copy: LOVE typed five times has the five places of
+  // LOVE, too few for rows that keep clear of the six rows above them.
+  const n = st.chars.length, pos = new Float64Array(n + 1), keys = [];
+  for (let i = 0; i < n; i++) {
+    const ch = st.next(), sz = emphSize(st.e, base), wg = emphWeight(st.e, P.weight || 400);
+    pos[i + 1] = pos[i] + Math.max(measure(ch, sz, wg, fam) + (P.tracking || 0) * base, sz * 0.15);
+    keys.push(st.e ? ch + JSON.stringify(st.e) : ch);
+  }
+  st.go(0);
+  const pn = textPeriod(keys), L = pos[n], per = pos[pn], tol = tolOf(per);
+  const shortText = shortOf(per);
+  const snap = pn >= 48 ? (f) => pos[pieceAt(pos, n, f)] : null;
+  // the first five letters from place f, with their marks. Rows that start at the edge with the same five
+  // letters start alike, even from two places in the text, such as the two times EVERY comes in the first
+  // text of a Text portrait.
+  const first5 = (f) => { let i = pieceAt(pos, n, f), s = ''; for (let k = 0, j = 0; k < 5 && j < n; j++, i = (i + 1) % n) if (st.chars[i] !== ' ') { s += keys[i] + '\n'; k++; } return s; };
+  const alike = snap ? (f, g) => first5(f) === first5(g) : null;
   // Turn each: every letter takes its angle here, and the row makes room for it, so a turned letter keeps
   // its full size and never runs into the next one. turnItems leaves these letters alone (turned).
-  const turn = turnWanted(P) ? {
+  const turn = turnWanted(P) && !['word', 'line'].includes(turnUnit(P)) ? {
     presets: (Array.isArray(P.turnSet) && P.turnSet.length ? P.turnSet : [0]).map(Number),
     g: (P.turnAngle || 0) * Math.PI / 180, tilt: Math.abs(P.turnTilt || 0) * Math.PI / 180,
-    F: P.turn === 'flow' ? yield* turnField(S) : null
+    F: P.turnPieces === 'flow' ? yield* turnField(S) : null
   } : null;
   let row = 0, wd = 0;
-  const recent = [];
   for (let y = lineH / 2; y < H + lineH / 2; y += lineH) { if ((++_op & 1) === 0) yield (y / H);
-    let x = 0;
+    let x = 0, ph = 0;
     // a word cut by the end of a row counts as two, one on each row
     wd++;
-    if (shortText) {
-      // a very short text has only a few places to start from, so rows near each other could start at the
-      // same one and stack its words in columns. A row skips the starts of the two rows above it, and starts
-      // a little left of the edge by its own amount, so no two rows line up.
-      let f = rowStart(row);
-      const n = st.chars.length, at = (q) => Math.floor(clamp(q, 0, 0.9999) * n);
-      for (let k = 0; k < 3 && recent.some((r) => { const d = Math.abs(at(f) - r); return Math.min(d, n - d) < Math.max(1, n / 6); }); k++) f = (f + 0.37) % 1;
-      recent.unshift(at(f)); recent.length = Math.min(recent.length, 2);
-      st.seek(f, n < 48);
-      if (n < 48 && row > 0) x = -rowStart(row + 104729) * base * 2.5;
-      row++;
+    if (row > 0) {
+      const want = shortText ? null : pos[st.at()];
+      ph = rowPhase(row, want, L, per, tol, recent, snap, alike);
+      if (ph !== want) { const i = pieceAt(pos, n, ph); st.go(i); x = pos[i] - ph; }
     }
+    recent.unshift(ph); recent.length = Math.min(recent.length, ROW_MEMORY);
+    row++;
     while (x < W) {
       const ch = st.next(), e = st.e;
       if (ch === ' ') wd++;
       const u = clamp((x + base * 0.3) / W, 0, 1), v = clamp(y / H, 0, 1);
       const t = S.inkAt(u, v);
       let size = base, weight = P.weight || 400;
-      if (P.sizeMod) size = halfPx(base * (0.45 + 0.55 * Math.pow(t, 0.8)));
+      if (P.sizeMod) size = halfAt(base * (0.45 + 0.55 * Math.pow(t, 0.8)));
       if (P.weightMod) weight = Math.round((100 + 800 * clamp(t, 0, 1)) / 100) * 100;
       size = emphSize(e, size); weight = emphWeight(e, weight);
       let adv = measure(ch, size, weight, fam) + (P.tracking || 0) * base, rot = 0;
@@ -1174,8 +1343,9 @@ function* modeHalftone(S, P, W, H, R) {
     if (cx > W + cell * 0.25) continue;
     const i = y * cols + x, b = cs[i];
     // chromaDot: a bright, strong color still gets a dot, so an orange glow does not turn into empty paper.
-    // Soft colors, such as cream or steam, are left to their tone.
-    const t = cd > 0 ? Math.max(tone[i], cd * clamp((Math.max(b.r, b.g, b.b) - Math.min(b.r, b.g, b.b) - 0.2) / 0.6, 0, 1)) : tone[i];
+    // Soft colors, such as cream or steam, are left to their tone. The fade shape thins these dots as it thins
+    // the ink of the others.
+    const t = cd > 0 ? Math.max(tone[i], cd * S.focusAt(cx / W, cy / H) * clamp((Math.max(b.r, b.g, b.b) - Math.min(b.r, b.g, b.b) - 0.2) / 0.6, 0, 1)) : tone[i];
     const ch = st.next();
     if (t < (P.minInk ?? 0.04) || !regionOK(P, raw[i])) continue;
     let size = cell * (P.scale || 1.15), weight = P.weight || 700;
@@ -1334,6 +1504,14 @@ function* modeMosaic(S, P, W, H, R) {
 const SHAPE_ROUGH = 2;
 /* A tidied shape (shapeTidy) still more ragged than this is not a clear shape: the words fill an oval instead */
 const TIDY_ROUGH = 1.6;
+/* A Word cloud stops packing after this much work, not after a set time, so a slow or busy computer packs the
+   same words as a fast one, and the preview the same as the export. Work counts the cells read and written, and
+   the pixels of each new word bitmap, plus RASTER_WORK for drawing and reading back each bitmap, which takes
+   about as long as that many cells. A typical cloud uses less than a tenth of it. Words turned three or five
+   ways at a tilt of 20 to 45 degrees need about half of it to all of it, since each angle needs its own
+   bitmaps, and less would leave such a cloud thin. All of it takes a few seconds on a computer that is not
+   busy with other work. The packing yields after every CLOUD_STEP of work, so no step holds the window for long. */
+const CLOUD_WORK = 180e6, CLOUD_STEP = 150000, RASTER_WORK = 12000;
 function* modeCloud(S, P, W, H, R) {
   let _op = 0;
   const fam = P.font || 'sans', weight = P.weight || 700;
@@ -1351,11 +1529,25 @@ function* modeCloud(S, P, W, H, R) {
   const wmax = Math.max(...list.map((q) => q.wt)) || 1;
   list.forEach((q) => { q.rel = clamp(q.wt / wmax, 0.02, 1); });
 
-  // cloudGrid: the number of cells across the artboard, whatever its size in pixels. The words are packed on
-  // that grid, so the Fast preview, the Full preview and every export place the same words in the same shape.
+  // cloudGrid: the number of cells across the artboard, whatever its size in pixels. The words are packed in
+  // one frame at every size: cloudGrid cells across at 3 px a cell, as tall as the photo copy it reads, and
+  // only the result is scaled to the artboard (by out). No rounding at the size of the artboard can change a
+  // cell, so the Fast preview, the Full preview and every export place the same words in the same spots.
   // Without it (older projects) a cell is cell pixels, so a bigger artboard packs more, smaller words.
   const fixedGrid = P.cloudGrid > 0;
-  const c = fixedGrid ? W / P.cloudGrid : (P.cell || 3);
+  let out = 1;
+  if (fixedGrid) {
+    const fw = 3 * P.cloudGrid;
+    out = W / fw;
+    // the sizes in the frame, rounded, so a size worked out from another artboard width lands on the same value.
+    // They were scaled by the exact width (P.__W), not by W, which is rounded to whole pixels.
+    const into = (P.__W > 0 ? P.__W : W) / fw;
+    P = Object.assign({}, P);
+    for (const key of ['maxSize', 'minSize', 'wordLine', 'shapeOutline']) if (typeof P[key] === 'number') P[key] = Math.round(P[key] / into * 1e6) / 1e6;
+    W = fw; H = Math.max(1, Math.round(fw * S.h / S.w));
+    if (P.__pathsFn) P.__paths = P.__pathsFn(W, H);
+  }
+  const c = fixedGrid ? 3 : (P.cell || 3);
   const gw = Math.ceil(W / c), gh = Math.ceil(H / c);
   const mask = buildMask(S, P, W, H);
   const allowed = new Uint8Array(gw * gh), occ = new Uint8Array(gw * gh);
@@ -1553,7 +1745,8 @@ function* modeCloud(S, P, W, H, R) {
       // dark: on the parts with the most ink. light: on the brightest parts of the photo, on any paper
       const lt = grad === 'light' && !S.dark;
       for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const t = clamp(S.inkAt((x + 0.5) * c / W, (y + 0.5) * c / H), 0, 1); score[y * gw + x] = lt ? 1 - t : t; }
-    } else {
+    }
+    if (grad !== 'dark' && grad !== 'light') {
       // how far each spot is from the edge of the shape, by two sweeps over the grid
       const far = gw + gh, d = new Int32Array(gw * gh).fill(far);
       for (let i = 0; i < gw * gh; i++) if (!allowed[i]) d[i] = 0;
@@ -1561,7 +1754,14 @@ function* modeCloud(S, P, W, H, R) {
       for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) { const i = y * gw + x; if (x < gw - 1) d[i] = Math.min(d[i], d[i + 1] + 1); if (y < gh - 1) d[i] = Math.min(d[i], d[i + gw] + 1); }
       let dmax = 1;
       for (let i = 0; i < d.length; i++) if (allowed[i] && d[i] > dmax) dmax = d[i];
-      for (let i = 0; i < d.length; i++) { const t = clamp(d[i] / dmax, 0, 1); score[i] = grad === 'center' ? t : 1 - t; }
+      // mix: the middle of the shape and the parts of the photo that stand out from the paper (the most ink),
+      // in the share gradientMix gives the shape
+      const mk = clamp(P.gradientMix ?? 0.5, 0, 1);
+      for (let i = 0; i < d.length; i++) {
+        const t = clamp(d[i] / dmax, 0, 1);
+        if (grad === 'mix') { const x = i % gw, y = (i - x) / gw; score[i] = mk * t + (1 - mk) * clamp(S.inkAt((x + 0.5) * c / W, (y + 0.5) * c / H), 0, 1); }
+        else score[i] = grad === 'edge' ? 1 - t : t;
+      }
     }
     yield 0.06;
   }
@@ -1614,26 +1814,30 @@ function* modeCloud(S, P, W, H, R) {
         if (!d[y * fw + x] || d[y * fw + x] > thick) { x++; continue; }
         const x0 = x;
         while (x < fw && d[y * fw + x] && d[y * fw + x] <= thick) { occ[Math.floor(y / sub) * gw + Math.floor(x / sub)] = 1; x++; }
-        items.push({ t: 'rect', x: x0 * fc, y: y * fc, w: (x - x0) * fc, h: fc + 0.25, fill: col });
+        items.push({ t: 'rect', x: x0 * fc * out, y: y * fc * out, w: (x - x0) * fc * out, h: fc * out + 0.25, fill: col });
       }
     }
     yield 0.08;
   }
 
   /* one bitmap per word, size and angle, so the packing follows the real letters */
+  let work = 0;
   const rasters = new Map();
   const rc = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(16, 16) : document.createElement('canvas');
   const rx = rc.getContext('2d', { willReadFrequently: true });
-  const pad = P.gap ?? 1;
+  // an outline around each word needs room: the gap holds a thin one, a wider one widens the gap so the
+  // lines of neighbors do not touch
+  const pad = (P.gap ?? 1) + Math.max(0, Math.ceil(((+P.wordLine || 0) - 0.5 * (P.gap ?? 1) * c) / c));
   function raster(word, size, ang, wgt) {
     const key = word + '|' + size.toFixed(1) + '|' + ang.toFixed(3) + '|' + wgt;
     if (rasters.has(key)) return rasters.get(key);
     const fs = size / c;
-    // measured at its size on a grid of 3 px cells, so the word gets the same bitmap at every width
-    const w0 = (fixedGrid ? measure(word, fs * 3, wgt, fam) / 3 : measure(word, size, wgt, fam) / c), h0 = fs * 1.3;
+    const w0 = measure(word, size, wgt, fam) / c, h0 = fs * 1.3;
     const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang));
     const tw = Math.ceil(w0 * ca + h0 * sa) + 4, th = Math.ceil(w0 * sa + h0 * ca) + 4;
-    if (tw < 2 || th < 2 || tw > 4000 || th > 4000) { rasters.set(key, null); return null; }
+    // a word too big for the grid is never placed, so it gets no bitmap: drawing one would only use up the work
+    if (tw < 2 || th < 2 || tw > 4000 || th > 4000 || tw >= gw || th >= gh) { rasters.set(key, null); return null; }
+    work += tw * th * (pad + 3) + RASTER_WORK;
     rc.width = tw; rc.height = th;
     rx.clearRect(0, 0, tw, th);
     rx.save();
@@ -1666,16 +1870,13 @@ function* modeCloud(S, P, W, H, R) {
     return Math.round(base / 3) * 3 * Math.PI / 180; // rounded, so words of one angle share a bitmap
   };
 
-  // the smallest word is at least one cell (three pixels on the older grid)
-  const maxS = P.maxSize || 140, minS = Math.max(fixedGrid ? c : 3, Math.min(P.minSize || 7, (P.maxSize || 140) - 1));
+  // the smallest word is at least one cell, three pixels
+  const maxS = P.maxSize || 140, minS = Math.max(3, Math.min(P.minSize || 7, (P.maxSize || 140) - 1));
   const levels = [];
-  // on the fixed grid a size is rounded as it would be on a grid of 3 px cells, so every width gets the same sizes
-  const lvl = fixedGrid ? (s) => halfPx(s * 3 / c) * c / 3 : halfPx;
-  for (let s = maxS; s >= minS; s *= (P.step || 0.82)) levels.push(lvl(s));
+  for (let s = maxS; s >= minS; s *= (P.step || 0.82)) levels.push(halfPx(s));
   const area = freeList.length * c * c;
   const spill = P.spill ?? 0;
-  const t0 = Date.now(), budget = P.budget || 7000;
-  let held = null, fails = 0;
+  let held = null, fails = 0, nextStep = CLOUD_STEP;
   for (let li = 0; li < levels.length; li++) {
     const s = levels[li];
     const sr = levels.length > 1 ? li / (levels.length - 1) : 1;   // 0 the biggest, 1 the smallest
@@ -1685,8 +1886,14 @@ function* modeCloud(S, P, W, H, R) {
     const pick = pool.length ? pool : list;
     const tot = pick.reduce((n, q) => n + q.rel, 0) || 1;
     const tries = Math.min(40000, Math.round((P.density || 1) * 6 * area / (s * s * 2.2)) + 80);
+    // each size may use an even share of the work that is left, and what it leaves goes to the sizes after it.
+    // So big turned words that find no room cannot use up the work, and leave none for the small words
+    // that fill the shape.
+    const stop = work + (CLOUD_WORK - work) / (levels.length - li);
     for (let a = 0; a < tries; a++) {
-      if ((++_op & 255) === 0) { yield 0.1 + 0.9 * ((li + a / tries) / levels.length); if (Date.now() - t0 > budget) { li = levels.length; break; } }
+      if (work >= nextStep) { nextStep = work + CLOUD_STEP; yield 0.1 + 0.9 * ((li + a / tries) / levels.length); }
+      if (work > stop) break;
+      work += 8;
       // a word keeps its turn for a few tries, so long words get placed as often as short ones
       let q = held && fails < (P.stick ?? 8) && pick.includes(held) ? held : null;
       if (!q) { let r = R() * tot; q = pick[0]; for (const z of pick) { r -= z.rel; if (r <= 0) { q = z; break; } } fails = 0; }
@@ -1695,26 +1902,29 @@ function* modeCloud(S, P, W, H, R) {
       const sz = emphSize(q.e, s), wg = emphWeight(q.e, weight);
       const rr = raster(q.w, sz, ang, wg);
       if (!rr || rr.w >= gw || rr.h >= gh) continue;
-      let cell = -1;
-      for (let k = 0; k < 24; k++) { const t = freeList[Math.floor(R() * freeList.length)]; if (!occ[t] && (!score || score[t] >= need)) { cell = t; break; } }
+      let cell = -1, k = 0;
+      for (; k < 24; k++) { const t = freeList[Math.floor(R() * freeList.length)]; if (!occ[t] && (!score || score[t] >= need)) { cell = t; break; } }
+      work += k;
       if (cell < 0) continue;
       const cxG = cell % gw, cyG = Math.floor(cell / gw);
       if (R() > S.focusAt(cxG * c / W, cyG * c / H)) continue;
       const ox = cxG - (rr.w >> 1), oy = cyG - (rr.h >> 1);
       if (ox < 0 || oy < 0 || ox + rr.w > gw || oy + rr.h > gh) continue;
-      let ok = true, outside = 0;
+      let ok = true, outside = 0, j = 0;
       const lim = rr.cells.length * spill;
-      for (let j = 0; j < rr.cells.length; j++) {
+      for (; j < rr.cells.length; j++) {
         const t = (oy + rr.cells[j][1]) * gw + ox + rr.cells[j][0];
         if (occ[t]) { ok = false; break; }
         if (!allowed[t] && ++outside > lim) { ok = false; break; }
       }
+      work += j;
       if (!ok) continue;
       for (let j = 0; j < rr.cells.length; j++) occ[(oy + rr.cells[j][1]) * gw + ox + rr.cells[j][0]] = 1;
+      work += rr.cells.length;
       const cx = (ox + rr.w / 2) * c, cy = (oy + rr.h / 2) * c;
       const hw = Math.max(c, rr.w * c * 0.3), hh = Math.max(c, rr.h * c * 0.3);
       const b = S.box((cx - hw) / W, (cy - hh) / H, (cx + hw) / W, (cy + hh) / H);
-      items.push(emphItem({ t: 'text', s: q.w, x: cx, y: cy, size: sz, font: fam, weight: wg, fill: colorFor(S, P, [b.r, b.g, b.b], b.ink), align: 'center', rot: ang }, q.e));
+      items.push(emphItem({ t: 'text', s: q.w, x: cx * out, y: cy * out, size: sz * out, font: fam, weight: wg, fill: colorFor(S, P, [b.r, b.g, b.b], b.ink), align: 'center', rot: ang }, q.e));
       held = null;
     }
   }
@@ -2858,7 +3068,7 @@ function quantizeItems(items, k, R) {
 }
 
 const STAGES = { grid: 'Choosing characters', unicode: 'Placing dots', rows: 'Setting text', halftone: 'Sizing letters', mosaic: 'Packing words', cloud: 'Filling the shape with words', calligram: 'Pouring text into the shape', flow: 'Tracing flow lines', spiral: 'Winding the spiral', relief: 'Lifting the rows', typewriter: 'Typing', paths: 'Writing along the lines' };
-const PX_KEYS = ['size', 'spacing', 'maxSize', 'minSize', 'shapeOutline'];
+const PX_KEYS = ['size', 'spacing', 'maxSize', 'minSize', 'shapeOutline', 'wordLine'];
 const BOX_MODES = ['grid', 'unicode', 'halftone', 'mosaic', 'typewriter'];
 /* =============== PLUGINS ===============
    A plugin adds a text-art style. It is a plain object handed to Sungfluence.plugin({...}).
@@ -2942,13 +3152,16 @@ function removePlugin(id) {
 const pluginList = () => Object.keys(PLUGINS).map((key) => ({ key, def: PLUGINS[key] }));
 const onPlugin = (f) => { pluginListeners.push(f); };
 
-/* scene = { width, scale, paper, transparent, margin, colorModel, paperClass, ground, layers: [{mode, opacity, ...params}] }
+/* scene = { width, aspect, scale, paper, transparent, margin, colorModel, paperClass, ground, layoutSrc, layers: [{mode, opacity, ...params}] }
+   aspect is the height of the artboard for each pixel of width. Without it, the art takes the shape of src.
    paperClass ('light' | 'gray' | 'dark') and ground (the paper or T-shirt color) decide how colors fit the paper.
-   scale draws a smaller proxy of the same design: every pixel-sized setting shrinks with it. */
+   scale draws a smaller proxy of the same design: every pixel-sized setting shrinks with it.
+   layoutSrc (optional): the copy of the photo the preview reads, for an export that reads a bigger one. */
 function* renderGen(src, scene) {
   const k = scene.scale || 1;
   const W = Math.round((scene.width || 1600) * k);
-  const H = Math.round(W * src.h / src.w);
+  // the exact shape of the artboard, so the preview, the size notes and every export get the same height
+  const H = Math.round(W * (scene.aspect > 0 ? scene.aspect : src.h / src.w));
   const out = { W, H, paper: scene.paper || '#ffffff', transparent: !!scene.transparent, layers: [], colorModel: scene.colorModel || 'rgb', flipX: !!scene.flipX, flipY: !!scene.flipY,
     paperClass: PAPER_CLASSES.includes(scene.paperClass) ? scene.paperClass : null, ground: scene.ground || scene.paper || '#ffffff' };
   const layers = scene.layers.filter((L) => !L.hidden);
@@ -2975,6 +3188,8 @@ function* renderGen(src, scene) {
     if (coarse !== 1 && typeof P.cols === 'number') P.cols = Math.max(8, Math.round(P.cols / coarse));
     if (P.mode === 'mosaic') P.cell = Math.max(2, Math.round(3 * Math.min(1, k)));
     P.__scale = k;
+    // the width the pixel sizes were scaled to, before W was rounded to whole pixels
+    P.__W = (scene.width || 1600) * k;
     if (P.__pathsFn) P.__paths = P.__pathsFn(W, H);
     const fOn = P.focus && P.focus !== 'none';
     const aff = P.focusAffect || 'density';
@@ -2991,7 +3206,10 @@ function* renderGen(src, scene) {
     const stage = STAGES[L.mode] || 'Working';
     if (!MODES[L.mode]) { yield { stage, p: li / layers.length }; continue; }
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    const sg = samplerGen(src, P);
+    // A Word cloud on its fixed grid reads the copy of the photo the screen reads (scene.layoutSrc), so an export
+    // packs the same words in the same spots: one value read a hair differently from a bigger copy would send
+    // every later word somewhere else
+    const sg = samplerGen(L.mode === 'cloud' && P.cloudGrid > 0 && scene.layoutSrc ? scene.layoutSrc : src, P);
     let sst;
     while (!(sst = sg.next()).done) yield { stage: 'Reading the photo', p: li / layers.length };
     const S = sst.value;
@@ -3026,6 +3244,11 @@ function* renderGen(src, scene) {
     res.shapeRegion = shapeRegion;
     // Outline: letters under 10 px (on a 1600 px artboard) are too small to show one, so they stay solid
     res.outlineMin = 10 * k * (scene.width || 1600) / 1600;
+    // Outline around each word (Word cloud): a thin line around every word, behind it, in a color of its
+    // own or in a shade of each word's color (see ringOf)
+    res.wordLine = L.mode === 'cloud' ? Math.max(0, +P.wordLine || 0) : 0;
+    res.wordLineFrom = P.wordLineFrom === 'color' ? 'color' : 'word';
+    res.wordLineColor = fitHex(P.__fit, P.wordLineColor || (isDark(scene.paper || '#fff') ? '#f2efe6' : '#111111'));
     // Letter fill: what the letters are filled with. The drawing reads it; the layout does not.
     for (const key of FILL_KEYS) res[key] = P[key];
     // the fitting of this layer, kept for the sheet of Cut out, which is chosen when the letters are drawn
@@ -3047,6 +3270,7 @@ function* renderGen(src, scene) {
     for (const L of out.layers) {
       for (const it of L.items) { if (!it.fillOriginal) it.fillOriginal = it.fill; it.fill = map(it.fill); }
       L.effectColor = map(L.effectColor);
+      L.wordLineColor = map(L.wordLineColor);
       L.shadowColor = map(L.shadowColor); L.shadowPaper = map(L.shadowPaper);
     }
   }
@@ -3059,19 +3283,27 @@ function render(src, scene) { const g = renderGen(src, scene); let r; while (!(r
 /* ---------------- turning the text ----------------
    Every style hands back the same list of pieces, so one step here can turn them all: a letter, a word
    or a whole line, whatever that style writes. Each piece turns where it stands, so nothing moves away.
-   Word cloud is left alone, because it has to know each angle while it packs the shape. */
-const turnWanted = (P) => P.turn && P.turn !== 'none' && P.mode !== 'cloud' &&
-  (P.turn === 'flow' || (P.turnAngle || 0) !== 0 || (P.turnTilt || 0) > 0 || (Array.isArray(P.turnSet) ? P.turnSet : [0]).some((a) => a % 360 !== 0));
+   Word cloud is left alone, because it has to know each angle while it packs the shape. The turning has keys of
+   its own (turnPieces, turnSet, turnAngle, turnTilt, turnUnit), so a style or a plugin may use turn for a setting
+   of its own. */
+const turnWanted = (P) => (P.turnPieces === 'each' || P.turnPieces === 'flow') && P.mode !== 'cloud' &&
+  (P.turnPieces === 'flow' || (P.turnAngle || 0) !== 0 || (P.turnTilt || 0) > 0 || (Array.isArray(P.turnSet) ? P.turnSet : [0]).some((a) => a % 360 !== 0));
+/* What turns as one piece: the pieces as the style sets them, single letters, whole words or whole lines.
+   An older setting, turnSplit, means letters. */
+const TURN_UNITS = ['style', 'letter', 'word', 'line'];
+const turnUnit = (P) => (P.turnUnit && P.turnUnit !== 'style' && TURN_UNITS.includes(P.turnUnit)) ? P.turnUnit : P.turnSplit ? 'letter' : 'style';
 /* A line becomes single letters, so each one can turn on its own. Arabic script is never broken up:
    its letters join, and apart they would be the wrong shapes. */
 function splitPieces(it, P) {
   const chars = Array.from(it.s || '');
   if (chars.length < 2 || ARABIC.test(it.s)) return [Object.assign({}, it, { mono: undefined })];
   const out = [];
+  // wi: which word of the piece a letter belongs to, so the letters can be put back together into words
+  let wi = 0;
   if (it.mono) {
     for (let i = 0; i < chars.length; i++) {
-      if (chars[i] === ' ' || chars[i] === '⠀') continue;
-      out.push(Object.assign({}, it, { s: chars[i], x: it.x + i * it.mono + it.mono / 2, align: 'center', mono: undefined }));
+      if (chars[i] === ' ' || chars[i] === '⠀') { wi++; continue; }
+      out.push(Object.assign({}, it, { s: chars[i], x: it.x + i * it.mono + it.mono / 2, align: 'center', mono: undefined, wi }));
     }
     return out;
   }
@@ -3080,7 +3312,8 @@ function splitPieces(it, P) {
   let cur = it.align === 'center' ? it.x - total / 2 : it.x;
   for (const ch of chars) {
     const w = measure(ch, it.size, wgt, fam);
-    if (ch.trim()) out.push(Object.assign({}, it, { s: ch, x: cur + w / 2, align: 'center', mono: undefined }));
+    if (ch.trim()) out.push(Object.assign({}, it, { s: ch, x: cur + w / 2, align: 'center', mono: undefined, wi }));
+    else wi++;
     cur += w;
   }
   return out.length ? out : [Object.assign({}, it, { mono: undefined })];
@@ -3215,41 +3448,102 @@ function* turnField(S) {
 function* turnItems(src, S, P, W, H, R) {
   const presets = (Array.isArray(P.turnSet) && P.turnSet.length ? P.turnSet : [0]).map(Number);
   const g = (P.turnAngle || 0) * Math.PI / 180, tilt = Math.abs(P.turnTilt || 0) * Math.PI / 180;
-  const F = P.turn === 'flow' ? yield* turnField(S) : null;
-  const split = !!P.turnSplit;
-  const out = [], words = [];
-  let _n = 0;
-  for (const it of src) {
-    if ((++_n & 2047) === 0) yield 0.6 * _n / src.length;
-    // letters a style has turned already, making room for them in their row (Text portrait)
-    if (it.t !== 'text' || it.turned) { out.push(it); continue; }
-    // a row of fixed-width characters has to come apart before any of it can turn
-    const pieces = (split || it.mono) ? splitPieces(it, P) : [it];
-    for (const q of pieces) {
-      const u = clamp(q.x / W, 0, 0.9999), v = clamp(q.y / H, 0, 0.9999);
-      const extra = g + (tilt ? (R() * 2 - 1) * tilt : 0);
-      const own = q.rot || 0, w = itemWidth(q, P), h = q.size * 0.72;
-      // along the picture: follow the edges there. Otherwise add to whatever angle the style chose.
-      const a = F ? F.at(u, v) + extra : own + presets[Math.floor(R() * presets.length)] * Math.PI / 180 + extra;
-      if (Array.from(q.s).length < 2) {
-        // a single letter keeps to its own place: turned, it is made just small enough to fit the room the
-        // style gave it, so turned letters do not run into their neighbors
-        const d = a - own, cs = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d));
-        // (with a little air around it, so a turned letter does not touch the next one)
-        const fit = Math.min(1, w / (w * cs + h * sn || 1), h / (w * sn + h * cs || 1));
-        turnPiece(q, a, P);
-        if (fit < 0.999) q.size *= Math.max(0.45, fit * (0.8 + 0.2 * cs));
-        out.push(q);
-      } else {
-        // a word or a line is turned only where it has room; see roomyTurns
-        turnPiece(q, own, P);
-        q.rot = a;
-        words.push({ q, w, h, own, alt: F ? [] : presets.map((p) => own + p * Math.PI / 180 + extra) });
-        out.push(q);
+  const F = P.turnPieces === 'flow' ? yield* turnField(S) : null;
+  const unit = turnUnit(P);
+  const out = [], words = [], groups = [];
+  let extra = 0;
+  // the angle a piece draws: along the picture, or its own angle plus one of the angles ticked
+  const angleAt = (q, x, y) => {
+    const u = clamp(x / W, 0, 0.9999), v = clamp(y / H, 0, 0.9999);
+    extra = g + (tilt ? (R() * 2 - 1) * tilt : 0);
+    return F ? F.at(u, v) + extra : (q.rot || 0) + presets[Math.floor(R() * presets.length)] * Math.PI / 180 + extra;
+  };
+  // one piece turned to angle a where it stands
+  const place = (q, a) => {
+    const own = q.rot || 0, w = itemWidth(q, P), h = q.size * 0.72;
+    if (Array.from(q.s).length < 2) {
+      // a single letter keeps to its own place: turned, it is made just small enough to fit the room the
+      // style gave it, so turned letters do not run into their neighbors
+      const d = a - own, cs = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d));
+      // (with a little air around it, so a turned letter does not touch the next one)
+      const fit = Math.min(1, w / (w * cs + h * sn || 1), h / (w * sn + h * cs || 1));
+      turnPiece(q, a, P);
+      if (fit < 0.999) q.size *= Math.max(0.45, fit * (0.8 + 0.2 * cs));
+    } else {
+      // a word or a line is turned only where it has room; see roomyTurns
+      turnPiece(q, own, P);
+      q.rot = a;
+      words.push({ q, w, h, own, alt: F ? [] : presets.map((p) => own + p * Math.PI / 180 + extra) });
+    }
+  };
+  if (unit === 'style' || unit === 'letter') {
+    let _n = 0;
+    for (const it of src) {
+      if ((++_n & 2047) === 0) yield 0.6 * _n / src.length;
+      // letters a style has turned already, making room for them in their row (Text portrait)
+      if (it.t !== 'text' || it.turned) { out.push(it); continue; }
+      // a row of fixed-width characters has to come apart before any of it can turn
+      const pieces = (unit === 'letter' || it.mono) ? splitPieces(it, P) : [it];
+      for (const q of pieces) { place(q, angleAt(q, q.x, q.y)); out.push(q); }
+    }
+  } else {
+    // Words or lines: the pieces are taken apart as far as needed, then put back together. A word turns as one
+    // piece about its middle. A line shares one angle, and every piece of it turns where it stands, so the
+    // picture keeps its shape.
+    const pieces = [];
+    let _n = 0, src_i = 0;
+    for (const it of src) {
+      if ((++_n & 2047) === 0) yield 0.3 * _n / src.length;
+      src_i++;
+      if (it.t !== 'text' || it.turned) { out.push(it); continue; }
+      const apart = it.mono || (unit === 'word' && /\s/.test(String(it.s).trim()));
+      for (const q of (apart ? splitPieces(it, P) : [it])) {
+        if (q.align !== 'center') { q.x += itemWidth(q, P) / 2; q.align = 'center'; }
+        q.__src = src_i; out.push(q); pieces.push(q);
       }
     }
+    const joins = (a, b) => {
+      if (a.__src === b.__src) return unit === 'line' || a.wi === b.wi;
+      // letters set one by one in words (Text portrait) know their word
+      if (a.wd != null && b.wd != null) return unit === 'word' ? a.wd === b.wd : Math.abs(a.y - b.y) < 0.3 * Math.max(a.size, b.size);
+      const one = Array.from(a.s).length < 2 && Array.from(b.s).length < 2;
+      const gap = Math.hypot(b.x - a.x, b.y - a.y) - (itemWidth(a, P) + itemWidth(b, P)) / 2, sz = Math.max(a.size, b.size);
+      return unit === 'word' ? one && gap < 0.22 * sz : gap < 1.2 * sz && Math.abs(b.y - a.y) < 1.2 * sz;
+    };
+    let cur = null;
+    for (const q of pieces) {
+      if (cur && joins(cur[cur.length - 1], q)) cur.push(q); else { cur = [q]; groups.push(cur); }
+    }
+    _n = 0;
+    for (const grp of groups) {
+      if ((++_n & 1023) === 0) yield 0.3 + 0.3 * _n / groups.length;
+      const f = grp[0], l = grp[grp.length - 1];
+      const cx = (f.x + l.x) / 2, cy = (f.y + l.y) / 2;
+      const a = angleAt(f, cx, cy), d = a - (f.rot || 0);
+      if (unit === 'line' || grp.length < 2) { for (const q of grp) place(q, F ? a : (q.rot || 0) + d); continue; }
+      // a word of several pieces turns as one, if it has room
+      const w = Math.hypot(l.x - f.x, l.y - f.y) + (itemWidth(f, P) + itemWidth(l, P)) / 2;
+      const h = Math.max(...grp.map((q) => q.size)) * 0.72, own = f.rot || 0;
+      const proxy = { x: cx, y: cy, rot: a, size: 1 };
+      words.push({ q: proxy, w, h, own, alt: F ? [] : presets.map((p) => own + p * Math.PI / 180 + extra), grp });
+    }
   }
-  if (words.length) { const drop = yield* roomyTurns(words); if (drop.size) return out.filter((q) => !drop.has(q)); }
+  if (words.length) {
+    const drop = yield* roomyTurns(words);
+    for (const o of words) {
+      if (!o.grp) continue;
+      // a word with no room at any angle stays as the style set it
+      if (drop.has(o.q)) continue;
+      const d = o.q.rot - o.own, k = o.q.size, c = Math.cos(d), sn = Math.sin(d);
+      if (Math.abs(d) < 1e-9 && k === 1) continue;
+      for (const q of o.grp) {
+        const dx = q.x - o.q.x, dy = q.y - o.q.y;
+        q.x = o.q.x + k * (dx * c - dy * sn); q.y = o.q.y + k * (dx * sn + dy * c);
+        q.rot = (q.rot || 0) + d; q.size *= k;
+      }
+    }
+    if (drop.size) return out.filter((q) => !drop.has(q));
+  }
   return out;
 }
 /* Words and lines turned where they stand would run into each other. The biggest go first; each one takes
@@ -3310,6 +3604,7 @@ function* post(res, S, P, W, H, R) {
   const avg = P.color === 'image' && P.colorAvg !== false && !BOX_MODES.includes(P.mode);
   const italic = !!P.italic;
   const items = [], wordFade = new Map(), ownFade = !!P.letterFill && P.letterFill !== 'ink' && P.letterFill !== 'cut';
+  const byPlace = runsByPlace(P), placeCols = byPlace && P.color === 'palette' ? placeList(P) : null;
   let _n = 0;
   for (const it of res.items) {
     if ((++_n & 16383) === 0) yield _n / res.items.length;
@@ -3340,6 +3635,7 @@ function* post(res, S, P, W, H, R) {
     // letters that show the photo: a letter colored by a mark keeps its color over the photo, and follows the
     // tones of the picture by its opacity, so the marks do not speckle the light parts
     if (it.own && ownFade) it.a = (it.a ?? 1) * clamp(0.12 + 1.1 * S.inkAt(u, v), 0.12, 1);
+    if (byPlace && !it.own) it.fill = colorAtPlace(S, P, u, v, placeCols);
     if (avg && it.t === 'text' && !it.own) {
       const len = Array.from(it.s).length;
       const hw = Math.max(1, it.size * 0.3 * Math.min(len, 12)), hh = it.size * 0.42;
@@ -3381,6 +3677,45 @@ function* post(res, S, P, W, H, R) {
       res.palette = res.palette.map((c, i) => swap[i] || c);
     }
   }
+}
+
+/* Photo colors from another picture, without laying the letters out again. The letters of each layer colored by
+   the photo (color 'image') take the color of csrc (a source like the one renderGen reads, of the same shape) at
+   the place they stand, fitted to the paper as in the layout. Each item keeps its first color in c0, so a call with
+   csrc = null brings the colors of the layout back. Layers with a limited set of colors keep theirs. */
+function* recolorGen(out, csrc, scene) {
+  if (!out || !out.layers) return out;
+  for (const res of out.layers) {
+    const L = (scene.layers || []).find((q) => q.id === res.id);
+    if (!L || L.color !== 'image' || (L.limitColors || 0) >= 2 || !res.items) continue;
+    let S = null, P = null;
+    if (csrc) {
+      P = Object.assign({}, scene.global || {}, L, { paper: scene.paper });
+      P.__fit = fitSetup(P.colorFit, scene.paperClass, scene.ground || scene.paper || '#ffffff');
+      const sg = samplerGen(csrc, P);
+      let r; while (!(r = sg.next()).done) yield 0;
+      S = r.value;
+      yield* S.boxReady();
+    }
+    const W = out.W, H = out.H, avg = !L || L.colorAvg !== false;
+    let n = 0;
+    for (const it of res.items) {
+      if ((++n & 4095) === 0) yield n / res.items.length;
+      if (it.mono || it.own || !it.fill) continue;
+      if (it.c0 === undefined) it.c0 = it.fill;
+      if (!S) { it.fill = it.c0; continue; }
+      let b;
+      if (it.t === 'rect') b = S.box(it.x / W, it.y / H, (it.x + it.w) / W, (it.y + it.h) / H);
+      else {
+        const len = Array.from(it.s || ' ').length, hw = Math.max(1, it.size * 0.3 * Math.min(len, 12)), hh = it.size * 0.42;
+        const ax = it.align === 'center' ? it.x : it.x + hw;
+        if (avg) b = S.box((ax - hw) / W, (it.y - hh) / H, (ax + hw) / W, (it.y + hh) / H);
+        else { const c = S.rgbAt(clamp(ax / W, 0, 0.9999), clamp(it.y / H, 0, 0.9999)); b = { r: c[0], g: c[1], b: c[2] }; }
+      }
+      it.fill = photoHex(P, b.r, b.g, b.b);
+    }
+  }
+  return out;
 }
 
 /* ---------- drawing ---------- */
@@ -3502,11 +3837,25 @@ function underOf(L, it) {
    the tones of the picture still read. Letters too small to show an outline stay solid. */
 const outlineWidth = (it) => it.size * (0.022 + 0.04 * clamp(((it.weight || 400) - 100) / 800, 0, 1));
 const outlineOn = (L, it) => L.effect === 'outline' && it.size >= (L.outlineMin || 0);
+/* Outline around each word (Word cloud): the line is drawn behind the word at twice its width, so the width
+   shows outside the letters. From the word: the word's own color pushed away from the paper (lighter on dark
+   paper, darker on light paper), so the line reads on the paper and stays in the hue of its word. */
+function ringOf(L, it) {
+  // a word under six times the line width would turn into a blot, so the smallest words stay plain
+  if (!(L.wordLine > 0) || it.t !== 'text' || it.size < 6 * L.wordLine) return null;
+  let fill = L.wordLineColor;
+  if (L.wordLineFrom !== 'color') {
+    const c = parseColor(it.fill), to = L.shadowDark ? 1 : 0, t = L.shadowDark ? 0.7 : 0.55;
+    fill = toHex(c[0] + (to - c[0]) * t, c[1] + (to - c[1]) * t, c[2] + (to - c[2]) * t);
+  }
+  return { fill, w: 2 * L.wordLine };
+}
+/* outline: false, true for the Outline letter effect, or a number: a line of that width around the letters */
 function drawItem(ctx, it, dx, dy, fill, outline) {
   if (it.t === 'rect') { ctx.fillStyle = fill; ctx.fillRect(it.x + dx, it.y + dy, it.w, it.h); return; }
   ctx.font = fontStr(it.size, it.weight, it.font, it.italic);
   ctx.textAlign = it.align === 'center' ? 'center' : 'left';
-  if (outline) { ctx.strokeStyle = fill; ctx.lineWidth = Math.max(0.35, outlineWidth(it)); } else ctx.fillStyle = fill;
+  if (outline) { ctx.strokeStyle = fill; ctx.lineWidth = typeof outline === 'number' ? outline : Math.max(0.35, outlineWidth(it)); ctx.lineJoin = typeof outline === 'number' ? 'round' : 'miter'; } else ctx.fillStyle = fill;
   const put = (s, x, y) => outline ? ctx.strokeText(s, x, y) : ctx.fillText(s, x, y);
   // mirrored in place: turn the page around this piece's own middle, then write each letter where it was laid out
   if (it.mir) {
@@ -3569,6 +3918,17 @@ function* drawGen(ctx, out, scale, opts) {
       dc = plainCanvas(ctx.canvas.width, ctx.canvas.height).getContext('2d', { willReadFrequently: true });
       dc.setTransform(ctx.getTransform()); dc.textBaseline = 'middle';
     }
+    // the outline around each word goes first, under every word, so no line crosses a neighbor
+    if (L.wordLine > 0) {
+      let t0 = now(), done = 0;
+      for (const it of L.items) {
+        if ((++done & 15) === 0 && now() - t0 > 10) { yield { stage: 'Drawing', p: done / L.items.length }; t0 = now(); }
+        const r = ringOf(L, it);
+        if (!r || outside(it)) continue;
+        ctx.globalAlpha = L.opacity * (it.a ?? 1);
+        drawItem(ctx, it, 0, 0, r.fill, r.w);
+      }
+    }
     const passes = L.effect === 'shadow' || L.effect === 'riso' ? ['under', 'main'] : ['main'], own = [];
     for (const pass of passes) {
       let lastA = -1, done = 0, t0 = now();
@@ -3615,34 +3975,43 @@ function toSVG(out, fontsCss, opts) {
     const col = toHex(c[0], c[1], c[2]);
     const a = c[3] * (it.a ?? 1);
     const op = a < 1 ? (outline ? ` stroke-opacity="${+a.toFixed(3)}"` : ` fill-opacity="${+a.toFixed(3)}"`) : '';
+    if (typeof outline === 'number') return `fill="none" stroke="${col}" stroke-width="${f(outline)}" stroke-linejoin="round"${op}`;
     return outline ? `fill="none" stroke="${col}" stroke-width="${f(Math.max(0.35, outlineWidth(it)))}"${op}` : `fill="${col}"${op}`;
   };
   const textEl = (it, dx, dy, fill, outline) => {
     if (it.t === 'rect') return `<rect x="${f(it.x + dx)}" y="${f(it.y + dy)}" width="${f(it.w)}" height="${f(it.h)}" ${paint(fill, false, it)}/>`;
     const fam = (FONTS[it.font] || it.font).replace(/"/g, "'");
-    const x = it.x + dx, y = it.y + dy;
+    // y is the middle line of the letters, as on the canvas; the letters sit on their baseline, as far below it as
+    // the canvas puts it (b), so the file does not depend on how a program reads dominant-baseline
+    const x = it.x + dx, y = it.y + dy, b = midline(it.font, it.weight) * it.size;
     // a piece mirrored where it stands: one group that turns around its own middle
     if (it.mir) {
       const cx = (it.mirX ?? it.x) + dx;
       const tr = `translate(${f(cx)} ${f(y)})${it.rot ? ` rotate(${f(it.rot * 180 / Math.PI)})` : ''} scale(-1 1)`;
       const common = `font-family="${fam}" font-size="${f(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} ${paint(fill, outline, it)} text-anchor="middle"`;
       if (it.mono) {
-        const inner = Array.from(it.s).map((ch, i) => (ch === ' ' || ch === '\u2800') ? '' : `<text x="${f((it.mirX ?? it.x) - (it.x + i * it.mono + it.mono / 2))}" y="0" ${common}>${esc(ch)}</text>`).join('');
+        const inner = Array.from(it.s).map((ch, i) => (ch === ' ' || ch === '\u2800') ? '' : `<text x="${f((it.mirX ?? it.x) - (it.x + i * it.mono + it.mono / 2))}" y="${f(b)}" ${common}>${esc(ch)}</text>`).join('');
         return `<g transform="${tr}">${inner}</g>`;
       }
-      return `<g transform="${tr}"><text x="0" y="0" ${common}>${esc(mirDraw(it.s))}</text></g>`;
+      return `<g transform="${tr}"><text x="0" y="${f(b)}" ${common}>${esc(mirDraw(it.s))}</text></g>`;
     }
     if (it.mono) {
       const xs = Array.from(it.s).map((_, i) => f(x + i * it.mono)).join(' ');
-      return `<text x="${xs}" y="${f(y)}" font-family="${fam}" font-size="${f(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} ${paint(fill, outline, it)} xml:space="preserve">${esc(it.s)}</text>`;
+      return `<text x="${xs}" y="${f(y + b)}" font-family="${fam}" font-size="${f(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} ${paint(fill, outline, it)} xml:space="preserve">${esc(it.s)}</text>`;
     }
     const anchor = it.align === 'center' ? ' text-anchor="middle"' : '';
     const rot = it.rot ? ` transform="rotate(${f(it.rot * 180 / Math.PI)} ${f(x)} ${f(y)})"` : '';
-    return `<text x="${f(x)}" y="${f(y)}" font-family="${fam}" font-size="${f(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} ${paint(fill, outline, it)}${anchor}${rot}>${esc(it.s)}</text>`;
+    return `<text x="${f(x)}" y="${f(y + b)}" font-family="${fam}" font-size="${f(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} ${paint(fill, outline, it)}${anchor}${rot}>${esc(it.s)}</text>`;
   };
   // inside a clipPath or a mask a group may not hold the letters, so a piece mirrored in place carries its own transform
   const bare = (e) => { const g = /^<g transform="([^"]*)">([\s\S]*)<\/g>$/.exec(e); return g ? g[2].replace(/<text /g, `<text transform="${g[1]}" `) : e; };
   out.layers.forEach((L, li) => {
+    // the outline around each word, in a group of its own under the words
+    if (L.wordLine > 0) {
+      parts.push(`<g id="layer-${li + 1}-${L.mode}-word-outline" opacity="${L.opacity ?? 1}">`);
+      for (const it of L.items) { const r = ringOf(L, it); if (r) parts.push(textEl(it, 0, 0, r.fill, r.w)); }
+      parts.push('</g>');
+    }
     // a filled layer: the photo clipped to the letters, and for Cut out a sheet with the letters as holes
     const href = fillOn(L) && opts && opts.fillHref ? opts.fillHref(L) : null;
     if (href) {
@@ -3654,15 +4023,15 @@ function toSVG(out, fontsCss, opts) {
       const holes = L.items.map((it) => bare(textEl(it, 0, 0, '#000000', outlineOn(L, it)))).join('\n');
       const box = `maskUnits="userSpaceOnUse" x="0" y="0" width="${out.W}" height="${out.H}"`;
       if (L.effect === 'shadow' || L.effect === 'riso') {
-        parts.push(`<g id="layer-${li + 1}-${L.mode}-${L.effect}" opacity="${L.opacity}" dominant-baseline="central">`);
+        parts.push(`<g id="layer-${li + 1}-${L.mode}-${L.effect}" opacity="${L.opacity}">`);
         for (const it of L.items) if (it.t !== 'rect') { const u = underOf(L, it); parts.push(textEl(Object.assign({}, it, { a: (it.a ?? 1) * u.a }), u.off, u.off, u.fill, false)); }
         parts.push('</g>');
       }
-      parts.push(`<mask id="${id}-letters" ${box}><g dominant-baseline="central">`, lit, '</g></mask>');
+      parts.push(`<mask id="${id}-letters" ${box}><g>`, lit, '</g></mask>');
       parts.push(`<g id="layer-${li + 1}-${L.mode}-${L.letterFill}" opacity="${L.opacity ?? 1}">`);
       if (show > 0) parts.push(`<g mask="url(#${id}-letters)" opacity="${+show.toFixed(3)}"><image x="${m}" y="${m}" width="${out.W - 2 * m}" height="${out.H - 2 * m}" preserveAspectRatio="none" href="${href}"/></g>`);
       if (L.letterFill === 'cut') {
-        parts.push(`<mask id="${id}-holes" ${box}><rect width="${out.W}" height="${out.H}" fill="#ffffff"/><g dominant-baseline="central">`, holes, '</g></mask>');
+        parts.push(`<mask id="${id}-holes" ${box}><rect width="${out.W}" height="${out.H}" fill="#ffffff"/><g>`, holes, '</g></mask>');
         const see = clamp(+L.fillSheetSee || 0, 0, 1), sh = see > 0 && opts.sheetHref ? opts.sheetHref(L, out) : null;
         parts.push(`<g mask="url(#${id}-holes)">`);
         // the sheet with the photo in a deep tone (see sheetPicture); without one, the photo under a see-through sheet
@@ -3673,16 +4042,16 @@ function toSVG(out, fontsCss, opts) {
         }
         parts.push('</g>');
       }
-      if (L.items.some(ownOf)) parts.push('<g dominant-baseline="central">', L.items.filter(ownOf).map((it) => textEl(it, 0, 0, it.fill, outlineOn(L, it))).join('\n'), '</g>');
+      if (L.items.some(ownOf)) parts.push('<g>', L.items.filter(ownOf).map((it) => textEl(it, 0, 0, it.fill, outlineOn(L, it))).join('\n'), '</g>');
       parts.push('</g>');
       return;
     }
     if (L.effect === 'shadow' || L.effect === 'riso') {
-      parts.push(`<g id="layer-${li + 1}-${L.mode}-${L.effect}" opacity="${L.opacity}" dominant-baseline="central">`);
+      parts.push(`<g id="layer-${li + 1}-${L.mode}-${L.effect}" opacity="${L.opacity}">`);
       for (const it of L.items) if (it.t !== 'rect') { const u = underOf(L, it); parts.push(textEl(Object.assign({}, it, { a: (it.a ?? 1) * u.a }), u.off, u.off, u.fill, false)); }
       parts.push('</g>');
     }
-    parts.push(`<g id="layer-${li + 1}-${L.mode}" opacity="${L.opacity}" dominant-baseline="central">`);
+    parts.push(`<g id="layer-${li + 1}-${L.mode}" opacity="${L.opacity}">`);
     for (const it of L.items) parts.push(textEl(it, 0, 0, it.fill, outlineOn(L, it)));
     parts.push('</g>');
   });
@@ -3789,7 +4158,9 @@ function toANSI(out) {
    textGrid turns any finished artwork into a grid of characters with a color for each cell.
    cols: width in characters. opt.aspect: how much taller a cell is than wide in the target font (2 for most terminals).
    opt.chars: 'ramp' (keyboard characters), 'blocks', 'braille', 'az' (the letters in order), 'digits', 'letters', 'symbols',
-   or any string of your own. opt.blank: white areas stay spaces. opt.invert: swap ink and paper. */
+   or any string of your own. For 'az', opt.text is the text to repeat, or opt.seq the characters already split. opt.blank: white areas stay spaces. opt.invert: swap ink and paper.
+   A cell is { ch, c: [r, g, b] from 0 to 255, ink }. A cell with plain: true has no color of its own (the letters in
+   order, inverted, sit on the paper): its c is the plain ink of the paper, and the files write it in their text color. */
 const CHAR_SETS = {
   ramp: ' .:-=+*#%@',
   blocks: ' ░▒▓█',
@@ -3833,20 +4204,36 @@ function textGrid(out, cols, opt) {
   const gw = cols * 2, gh = rows * 4;
   const tmp = mk(out.W, out.H);
   draw(tmp.getContext('2d'), Object.assign({}, out, { transparent: false }), 1);
+  // opt.mask (alpha 1 where the art shows, at out.W x out.H): the rest reads as paper
+  if (opt.mask) {
+    const k = mk(out.W, out.H), kx = k.getContext('2d');
+    kx.drawImage(tmp, 0, 0); kx.globalCompositeOperation = 'destination-in'; kx.drawImage(opt.mask, 0, 0, out.W, out.H);
+    const tx = tmp.getContext('2d'); tx.fillStyle = out.paper; tx.fillRect(0, 0, out.W, out.H); tx.drawImage(k, 0, 0);
+  }
   const c = mk(gw, gh), x = c.getContext('2d', { willReadFrequently: true });
   x.imageSmoothingQuality = 'high';
   x.drawImage(tmp, 0, 0, gw, gh);
   const d = x.getImageData(0, 0, gw, gh).data;
-  const ink = new Float32Array(gw * gh);
+  // The letters in order (az) go where the art has ink, or with Invert where it has none, so Invert swaps the
+  // cells with letters and the empty ones. That choice reads the art's own ink (art). Read from the inverted ink,
+  // almost every cell would get a letter, as letters cover only part of their cells, and the picture would be lost.
+  const ink = new Float32Array(gw * gh), art = kind === 'az' && opt.invert ? new Float32Array(gw * gh) : null;
   for (let i = 0; i < gw * gh; i++) {
     const l = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
     const v = clamp(Math.abs(l - pl) / Math.max(0.35, Math.max(pl, 1 - pl)), 0, 1);
     ink[i] = opt.invert ? 1 - v : v;
+    if (art) art[i] = v;
   }
-  // thin strokes get averaged away when shrunk: stretch tones so the darkest 2% read as full ink
+  // thin strokes get averaged away when shrunk: stretch tones so the darkest 2% read as full ink. One sort serves both
+  // copies. The art's own ink is 1 minus the inverted ink, so its 98th percentile is read from the other end of the
+  // list. The inverted copy is the one sorted, as in Chromium it sorts several times faster than the art's own values.
+  const n = gw * gh, at = Math.floor(n * 0.98);
+  const stretch = (a, top) => { const p98 = Math.max(0.15, top); for (let i = 0; i < n; i++) a[i] = clamp(a[i] / p98, 0, 1); };
   const srt = Float32Array.from(ink).sort();
-  const p98 = Math.max(0.15, srt[Math.floor(srt.length * 0.98)]);
-  for (let i = 0; i < ink.length; i++) ink[i] = clamp(ink[i] / p98, 0, 1);
+  if (art) stretch(art, 1 - srt[n - 1 - at]);
+  stretch(ink, srt[at]);
+  // the plain ink of the paper, as inkOn gives it for the text of a file
+  const plainInk = (0.2126 * paper[0] + 0.7152 * paper[1] + 0.0722 * paper[2]) > 128 ? [17, 17, 17] : [238, 238, 238];
   // Braille: one dot per sub-pixel, with error diffusion so mid tones stay as dot patterns
   let on = null;
   if (kind === 'braille') {
@@ -3859,7 +4246,8 @@ function textGrid(out, cols, opt) {
     }
   }
   let ramp = null, seq = null;
-  if (kind === 'az') seq = Array.from(opt.text || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ').filter((ch) => ch.trim());
+  // opt.seq: the characters to write in reading order, ready made (with Unicode bold and italic, say)
+  if (kind === 'az') seq = Array.isArray(opt.seq) && opt.seq.length ? opt.seq : Array.from(opt.text || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ').filter((ch) => ch.trim());
   else if (kind !== 'braille') {
     ramp = byDensity(CHAR_SETS[kind] || String(kind));
     if (opt.blank !== false) { if (ramp[0] !== ' ') ramp = [' '].concat(ramp); } else ramp = ramp.filter((ch) => ch !== ' ');
@@ -3871,18 +4259,25 @@ function textGrid(out, cols, opt) {
   for (let y = 0; y < rows; y++) {
     const row = [];
     for (let X = 0; X < cols; X++) {
-      let a = 0, r = 0, g = 0, b = 0, code = 0;
+      let a = 0, a0 = 0, r = 0, g = 0, b = 0, code = 0;
       for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 2; dx++) {
         const i = (y * 4 + dy) * gw + X * 2 + dx;
         a += ink[i]; r += d[i * 4]; g += d[i * 4 + 1]; b += d[i * 4 + 2];
+        if (art) a0 += art[i];
         if (on && on[i]) code |= bits[dy][dx];
       }
       a /= 8;
-      let ch;
+      let ch, flat = false;
       if (on) ch = code ? String.fromCharCode(0x2800 + code) : (opt.blank === false ? '⠀' : ' ');
-      else if (seq) ch = (a > 0.18 || opt.blank === false) ? seq[k++ % seq.length] : ' ';
-      else ch = ramp[Math.min(ramp.length - 1, Math.floor(a * ramp.length))];
-      row.push({ ch, c: [Math.round(r / 8), Math.round(g / 8), Math.round(b / 8)], ink: a });
+      else if (seq) {
+        const put = opt.blank === false || (art ? a0 / 8 <= 0.18 : a > 0.18);
+        ch = put ? seq[k++ % seq.length] : ' ';
+        // Inverted, the letters sit on the paper, which has no color to give them: in the paper's own color they
+        // would vanish into the page. They have no color of their own (plain), and every file writes them in its
+        // plain text color.
+        flat = !!art && put && opt.blank !== false;
+      } else ch = ramp[Math.min(ramp.length - 1, Math.floor(a * ramp.length))];
+      row.push(flat ? { ch, c: plainInk.slice(), ink: a, plain: true } : { ch, c: [Math.round(r / 8), Math.round(g / 8), Math.round(b / 8)], ink: a });
     }
     grid.push(row);
   }
@@ -3909,8 +4304,9 @@ function gridANSI(G, depth) {
     for (let i = 0; i < end; i++) {
       const q = row[i];
       if (!q.ch.trim()) { s += q.ch; continue; }
-      const cc = code(q.c);
-      if (cc !== last) { s += '\u001b[' + cc + 'm'; last = cc; }
+      // a letter with no color of its own (plain) takes the terminal's own text color
+      const cc = q.plain ? '39' : code(q.c);
+      if (cc !== last && (last || !q.plain)) { s += '\u001b[' + cc + 'm'; last = cc; }
       s += q.ch;
     }
     return s + (last ? '\u001b[0m' : '');
@@ -3921,23 +4317,26 @@ const hexOf = (p) => '#' + p.map((v) => Math.max(0, Math.min(255, v)).toString(1
 /* colors rounded a little, so runs of one color are longer and the files smaller */
 const runColor = (p) => hexOf(p.map((v) => (v & 0xF0) | 0x08));
 const inkOn = (paper) => ((0.2126 * paper[0] + 0.7152 * paper[1] + 0.0722 * paper[2]) > 128 ? '#111111' : '#eeeeee');
-/* HTML: one <pre>, with a span for every run of one color */
+/* HTML: one <pre>, with a span for every run of one color. Letters with no color of their own (plain) take the text
+   color of the page. */
 function gridHTML(G, color, title) {
   const body = G.grid.map((row) => {
     let s = '', run = '', col = null;
     const flush = () => { if (run) s += col ? '<span style="color:' + col + '">' + escXML(run) + '</span>' : escXML(run); run = ''; };
     for (const q of row) {
-      const c = color && q.ch.trim() ? runColor(q.c) : null;
+      const c = color && q.ch.trim() && !q.plain ? runColor(q.c) : null;
       if (c !== col && (c || q.ch.trim())) { flush(); col = c; }
       run += q.ch;
     }
     flush();
     return s.replace(/\s+$/, '');
   }).join('\n');
-  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>' + escXML(title || 'Text art') + '</title>\n<style>body{margin:0;background:' + hexOf(G.paper) + ';color:' + inkOn(G.paper) + '}pre{margin:0;padding:16px;font:12px/' + (0.6 * G.aspect).toFixed(2) + ' Consolas,Menlo,"DejaVu Sans Mono",monospace}</style>\n</head>\n<body>\n<pre>' + body + '</pre>\n</body>\n</html>\n';
+  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>' + escXML(title || 'Text art') + '</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<style>html,body{margin:0;min-height:100%;background:' + hexOf(G.paper) + ';color:' + inkOn(G.paper) + '}body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:2vmin;box-sizing:border-box}pre{margin:0;font-family:Consolas,Menlo,"DejaVu Sans Mono",monospace;line-height:' + (0.6 * G.aspect).toFixed(2) + ';font-size:min(14px,calc(96vw / ' + Math.max(1, (G.grid[0] || []).length) + ' / 0.6))}</style>\n</head>\n<body>\n<pre>' + body + '</pre>\n</body>\n</html>\n';
 }
-/* SVG made for README files: monospace text rows, so it shows on GitHub without fonts or scripts */
+/* SVG made for README files: monospace text rows, so it shows on GitHub without fonts or scripts. Letters with no
+   color of their own (plain) take the text color of the picture. */
 function gridSVG(G, color) {
+  const colOf = (q) => (color && !q.plain ? runColor(q.c) : null);
   const fs = 12, cw = fs * 0.6, lh = cw * (G.aspect || 2);
   const W = Math.ceil(G.cols * cw + 16), H = Math.ceil(G.rows * lh + 16);
   const parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">', '<rect width="100%" height="100%" fill="' + hexOf(G.paper) + '"/>',
@@ -3947,9 +4346,10 @@ function gridSVG(G, color) {
     let i = 0;
     while (i < row.length) {
       if (!row[i].ch.trim()) { i++; continue; }
-      const col = color ? runColor(row[i].c) : null; let j = i, t = '';
-      while (j < row.length && (color ? row[j].ch.trim() && runColor(row[j].c) === col : (row[j].ch.trim() || (j + 1 < row.length && row.slice(j).some((q) => q.ch.trim()))))) { t += row[j].ch; j++; }
-      parts.push('<text x="' + (8 + i * cw).toFixed(1) + '" y="' + yy + '"' + (col ? ' fill="' + col + '"' : '') + ' textLength="' + (t.length * cw).toFixed(1) + '">' + escXML(t) + '</text>');
+      const col = colOf(row[i]); let j = i, t = '';
+      while (j < row.length && (color ? row[j].ch.trim() && colOf(row[j]) === col : (row[j].ch.trim() || (j + 1 < row.length && row.slice(j).some((q) => q.ch.trim()))))) { t += row[j].ch; j++; }
+      // a run is as wide as its cells: a Unicode bold letter is two units of a JavaScript string, but one cell
+      parts.push('<text x="' + (8 + i * cw).toFixed(1) + '" y="' + yy + '"' + (col ? ' fill="' + col + '"' : '') + ' textLength="' + ((j - i) * cw).toFixed(1) + '">' + escXML(t) + '</text>');
       i = j;
     }
   });
@@ -3958,7 +4358,7 @@ function gridSVG(G, color) {
 }
 
 function resetCaches() { mcache.clear(); covCache.clear(); twCache = null; }
-global.Sungfluence = global.SungFluence = { paperClassOf, lightnessOf, contrastRatio, fitColor, FILL_KEYS, fillOn, fillSoftOn, fillSheetOf, sheetColorOf, modelRGB, plugin: registerPlugin, removePlugin, plugins: pluginList, onPlugin, PLUGIN_API, renderGen, drawGen, traceGen, traceLines, borderFlood, wand, toImageData, blur, STAGES, prepare, treat, prepareGen, treatGen, render, draw, toSVG, toText, toANSI, PALETTES, PALETTE_NAMES, paletteColors, paletteAt, textGrid, gridLines, gridANSI, gridHTML, gridSVG, CHAR_SETS, rgbToCmyk, parseColor, FONTS, measure, mirDraw, mirrorText, fields, resetCaches, focusWeight, focusDist, spiralReach, famFor, ARABIC };
+global.Sungfluence = global.SungFluence = { recolorGen, paperClassOf, lightnessOf, contrastRatio, fitColor, FILL_KEYS, fillOn, fillSoftOn, fillSheetOf, sheetColorOf, modelRGB, plugin: registerPlugin, removePlugin, plugins: pluginList, onPlugin, PLUGIN_API, renderGen, drawGen, traceGen, traceLines, borderFlood, wand, toImageData, blur, STAGES, prepare, treat, prepareGen, treatGen, render, draw, toSVG, toText, toANSI, PALETTES, PALETTE_NAMES, paletteColors, paletteAt, duoInks, COLOR_RUNS, placeList, textGrid, gridLines, gridANSI, parseEmph, gridHTML, gridSVG, CHAR_SETS, rgbToCmyk, parseColor, FONTS, measure, mirDraw, mirrorText, fields, resetCaches, focusWeight, focusDist, spiralReach, famFor, ARABIC };
 global.Sungfluence.sheetPicture = sheetPicture; global.Sungfluence.sheetEdgeOf = sheetEdgeOf;
-global.Sungfluence.underOf = underOf; global.Sungfluence.outlineOn = outlineOn; global.Sungfluence.outlineWidth = outlineWidth;
+global.Sungfluence.midline = midline; global.Sungfluence.underOf = underOf; global.Sungfluence.ringOf = ringOf; global.Sungfluence.outlineOn = outlineOn; global.Sungfluence.outlineWidth = outlineWidth;
 })(typeof window !== 'undefined' ? window : globalThis);

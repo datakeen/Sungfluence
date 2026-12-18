@@ -35,7 +35,7 @@ command('edit.redo', 'Redo', () => redo(), { keys: ['mod+shift+z', 'mod+y'], ena
 command('edit.copy', 'Copy shapes', () => copyObjects(), { keys: ['mod+c'], enabled: hasSel });
 command('edit.paste', 'Paste shapes', () => pasteObjects(), { hint: 'mod+v', enabled: () => !!(objClipboard && objClipboard.length) });
 // with no shape selected it duplicates the text art layer, so it needs one of the two
-command('edit.duplicate', 'Duplicate', () => duplicateSelection(), { keys: ['mod+j'], enabled: () => hasSel() || doc.text.applied });
+command('edit.duplicate', 'Duplicate', () => duplicateSelection(), { keys: ['mod+j'], enabled: () => hasSel() || curText().applied });
 command('edit.delete', 'Delete', () => deleteSelection(), { hint: 'delete', enabled: () => hasSel() || !!ui.selPath });
 command('edit.selectAll', 'Select all shapes', () => selectAllObjects(), { keys: ['mod+a'], enabled: () => doc.objects.length > 0 });
 command('edit.deselect', 'Deselect', () => deselectAll(), { keys: ['mod+d'] });
@@ -48,7 +48,7 @@ command('vector.toOutlines', 'Convert text to outlines', () => convertTextToPath
 command('vector.toCenterlines', 'Convert text to centerlines', () => convertTextToPaths('centerline'), { enabled: () => hasTextSel() });
 command('vector.group', 'Group', () => groupSelection(), { keys: ['mod+g'], enabled: () => groupable() });
 command('vector.ungroup', 'Ungroup', () => ungroupSelection(), { keys: ['mod+shift+g'], enabled: () => selGroupId() != null });
-command('vector.fillAll', 'Fill every closed shape', () => fillAll(), { enabled: () => doc.lines.paths.some((p) => p.closed) });
+command('vector.fillAll', 'Fill every closed shape', () => fillAll(), { enabled: () => actVec().paths.some((p) => p.closed) });
 command('vector.wordsInShapes', 'Fill the shapes with words', () => wordsInShapes(), { enabled: () => hasImg() && doc.lines.paths.some((p) => p.closed && !p.hidden) });
 command('vector.alongLines', 'Write text along the lines', () => useLines(), { enabled: () => hasImg() && doc.lines.paths.length > 0 });
 // Image
@@ -59,36 +59,65 @@ command('image.rotateLeft', 'Rotate left', () => rotateImage(-1), { enabled: has
 command('image.rotateRight', 'Rotate right', () => rotateImage(1), { enabled: hasImg });
 command('image.flipH', 'Flip across', () => flipImage('x'), { enabled: hasImg });
 command('image.flipV', 'Flip up and down', () => flipImage('y'), { enabled: hasImg });
-command('lines.flipH', 'Flip all shapes across', () => flipVectorLayer('x'), { enabled: () => !!doc.lines.paths.length || doc.objects.some((o) => o.layer !== 'photo') });
-command('lines.flipV', 'Flip all shapes up and down', () => flipVectorLayer('y'), { enabled: () => !!doc.lines.paths.length || doc.objects.some((o) => o.layer !== 'photo') });
-command('type.flipH', 'Mirror the text art across', () => flipTextArt('x'), { checked: () => !!doc.text.flipX, enabled: hasImg });
-command('type.flipV', 'Mirror the text art up and down', () => flipTextArt('y'), { checked: () => !!doc.text.flipY, enabled: hasImg });
+command('lines.flipH', 'Flip all shapes across', () => flipVectorLayer('x'), { enabled: () => !!actVec().paths.length || objsOn(activeVecId()).length > 0 });
+command('lines.flipV', 'Flip all shapes up and down', () => flipVectorLayer('y'), { enabled: () => !!actVec().paths.length || objsOn(activeVecId()).length > 0 });
+command('type.flipH', 'Mirror the text art across', () => flipTextArt('x'), { checked: () => !!curText().flipX, enabled: hasImg });
+command('type.flipV', 'Mirror the text art up and down', () => flipTextArt('y'), { checked: () => !!curText().flipY, enabled: hasImg });
 MIRROR_WRITING.forEach(([v, t]) => command('type.mirror.' + v, 'Mirror the writing: ' + t, () => setMirrorWriting(v), { checked: () => (curLayer().mirror || 'none') === v, enabled: hasImg }));
 command('image.canvas', 'Canvas size…', () => openCanvasSize(), { enabled: hasImg });
+command('image.artboard', 'Artboard tool', () => setTool('artboard'), { enabled: hasImg });
+command('image.fitBoard', 'Fit artboard to picture', () => fitBoardToPicture(), { enabled: hasImg });
+command('image.fitPicture', 'Fit picture to artboard', () => fitPictureToBoard('fit'), { enabled: () => doc.objects.some((o) => o.type === 'image') });
+command('image.fillPicture', 'Fill artboard with picture', () => fitPictureToBoard('fill'), { enabled: () => doc.objects.some((o) => o.type === 'image') });
 command('image.removeBg', 'Remove background', () => removeBackground(), { enabled: hasImg });
 command('image.removeSel', 'Remove the selected area', () => selRemove(), { enabled: () => hasSelection });
 command('image.keepSel', 'Keep only the selected area', () => selKeepOnly(), { enabled: () => hasSelection });
 command('image.invertSel', 'Invert the selection', () => selInvert(), { enabled: () => hasSelection });
+command('image.silTrace', 'Trace the silhouette to a vector outline', () => traceSilhouette(), { enabled: () => !!origImg && doc.photo.silhouette > 0 });
 command('image.silhouette', 'Make a silhouette from the photo', () => { commitHistory(); doc.photo.silhouette = doc.photo.silhouette > 0 ? 0 : 0.4; photoChanged('source'); buildPanel(); toast(doc.photo.silhouette ? 'Silhouette on. Change it under Shape in the Word cloud or Calligram settings.' : 'Silhouette off', { label: 'Undo', fn: undo }); }, { enabled: hasImg, checked: () => !!origImg && doc.photo.silhouette > 0 });
 command('image.autoTone', 'Auto tone', () => autoToneNow(), { enabled: hasImg });
 command('image.resetEffects', 'Reset every effect on the photo', () => resetPhoto(), { enabled: () => hasImg() && photoTouched() });
 command('image.restoreAll', 'Bring everything back', () => clearRemoval(), { enabled: () => hasRemoval });
 command('image.trace', 'Trace lines from the photo', () => { ui.tab = 'lines'; buildTabs(); buildPanel(); traceNow(); }, { enabled: hasImg });
 // Layer
-['text', 'lines', 'photo'].forEach((id) => command('layer.show.' + id, LAYER_NAMES[id], () => toggleLayerVisible(id), { checked: () => !!layerOf(id).visible }));
-command('layer.lock', 'Keep text art while I edit the photo', () => lockText(!doc.text.locked), { checked: () => !!doc.text.locked, enabled: () => doc.text.applied });
-command('layer.addText', 'Add a text art layer', () => { if (!doc.text.applied) applyTextArt(); ui.tab = 'text'; buildTabs(); addTextLayer(); });
-command('layer.dupText', 'Duplicate the text art layer', () => duplicateLayer(doc.text.sel), { enabled: () => doc.text.applied });
-const curStackId = () => (ui.tab === 'photo' ? 'photo' : ui.tab === 'lines' ? 'lines' : 'text');
-command('layer.up', 'Move the current layer up', () => moveLayerTo(curStackId(), doc.order.indexOf(curStackId()) - 1), { enabled: () => doc.order.indexOf(curStackId()) > 0 });
-command('layer.down', 'Move the current layer down', () => moveLayerTo(curStackId(), doc.order.indexOf(curStackId()) + 1), { enabled: () => doc.order.indexOf(curStackId()) < doc.order.length - 1 });
+// the main layer of each kind keeps its command id: layer.show.text, layer.show.lines, layer.show.photo
+['text', 'lines', 'photo'].forEach((id) => command('layer.show.' + id, LAYER_KINDS[id].name, () => toggleLayerVisible(id), { checked: () => !!layerOf(id).visible }));
+command('layer.lock', 'Keep text art while I edit the photo', () => lockText(!doc.text.locked), { checked: () => !!doc.text.locked, enabled: () => doc.text.applied && (doc.text.locked || !readsPicture(doc.text)) });
+// a style inside the text art layer the panel works on (these ids are older than the layer stack)
+command('layer.addText', 'Add a style to the text art', () => { if (!curText().applied) applyTextArt(); ui.tab = 'text'; buildTabs(); addTextLayer(); });
+command('layer.dupText', 'Duplicate the text art style', () => duplicateLayer(curText().sel), { enabled: () => curText().applied });
+// off the layer tabs (Output, for one) the text art layer is the current one, as before
+const curStackId = () => { if (!isLayerTab(ui.tab)) return 'text'; syncLayerToTab(); return hasLayer(ui.layer) ? ui.layer : 'text'; };
+const stackRoom = () => hasImg() && doc.order.length < LAYER_CAP;
+command('layer.add.text', 'New text art layer', () => addLayer('text'), { enabled: () => stackRoom() && !!src });
+command('layer.add.vector', 'New vector layer', () => addLayer('lines'), { enabled: stackRoom });
+command('type.doubleExposure', 'Double exposure', () => doubleExposureAsk(), { enabled: () => !!src });
+command('layer.add.picture', 'New picture layer…', () => addPictureLayer(), { enabled: stackRoom });
+// on the main photo, Duplicate makes a Picture layer of the photo as it looks now
+command('layer.duplicate', 'Duplicate the layer', () => duplicateStackLayer(curStackId()), { enabled: () => stackRoom() && (kindOf(curStackId()) !== 'text' || !!layerOf(curStackId()).applied) });
+command('layer.rename', 'Rename the layer', () => { const id = curStackId(); if (isLayerTab(ui.tab)) startLayerRename(id); else { selectLayer(id); startLayerRename(id); } }, { hint: 'f2', enabled: hasImg });
+command('layer.delete', 'Delete the layer', () => deleteLayer(curStackId()), { enabled: () => !isPrimary(curStackId()), title: () => (isPrimary(curStackId()) ? primaryDeleteNote(curStackId()) : '') });
+command('layer.up', 'Move the current layer up', () => moveLayerTo(curStackId(), doc.order.indexOf(curStackId()) - 1), { hint: 'alt+arrowup', enabled: () => doc.order.indexOf(curStackId()) > 0 });
+command('layer.down', 'Move the current layer down', () => moveLayerTo(curStackId(), doc.order.indexOf(curStackId()) + 1), { hint: 'alt+arrowdown', enabled: () => doc.order.indexOf(curStackId()) < doc.order.length - 1 });
+// masks: paint where a layer shows (02-core.js). Each works on the active layer.
+const curMask = () => maskOf(curStackId());
+command('layer.mask.add', 'Add mask', () => addLayerMask(curStackId()), { enabled: () => hasImg() && !curMask() });
+command('layer.mask.fromSel', 'Mask from selection', () => { const id = curStackId(); if (curMask()) maskFromSelection(id); else addLayerMask(id, 'selection'); }, { enabled: () => hasImg() && hasSelection });
+command('layer.mask.showAll', 'Show all of the layer', () => fillLayerMask(curStackId(), true), { enabled: () => !!curMask() });
+command('layer.mask.hideAll', 'Hide all of the layer', () => fillLayerMask(curStackId(), false), { enabled: () => !!curMask() });
+command('layer.mask.paint', 'Paint the mask', () => setTool('lmask'), { enabled: () => !!curMask() });
+command('layer.mask.gradient', 'Fill the mask with a gradient', () => { gradientLayerMask(curStackId(), 'radial'); ui.lmask.mode = 'gradient'; ui.lmask.grad = 'radial'; setTool('lmask'); }, { enabled: () => !!curMask() });
+command('layer.mask.invert', 'Invert the mask', () => invertLayerMask(curStackId()), { enabled: () => !!curMask(), checked: () => !!(curMask() && curMask().inverted) });
+command('layer.mask.on', 'Use the mask', () => setLayerMaskOn(curStackId(), !curMask().on), { enabled: () => !!curMask(), checked: () => !!(curMask() && curMask().on) });
+command('layer.mask.delete', 'Delete the mask', () => deleteLayerMask(curStackId()), { enabled: () => !!curMask() });
+command('tool.lmask', 'Tool: Layer mask', () => setTool('lmask'), { keys: ['shift+b'], checked: () => ui.tool === 'lmask', enabled: () => !!curMask() });
 // Text art
-command('type.apply', 'Apply text art', () => applyTextArt(), { enabled: () => hasImg() && !doc.text.applied });
+command('type.apply', 'Apply text art', () => applyTextArt(), { enabled: () => hasImg() && !curText().applied });
 command('type.toolbox', 'Type toolbox…', () => openTypeBox(null), { keys: ['mod+shift+t'], typing: true });
 TYPE_TABS.forEach(([k, name]) => command('type.toolbox.' + k, 'Type toolbox: ' + name, () => openTypeBox(null, k)));
-command('type.shuffle', 'Shuffle: lay the text out again', () => { if (!doc.text.applied) applyTextArt(); else shuffleLayer(); }, { keys: ['r'], enabled: hasImg });
-command('type.wall', 'Every style…', () => { if (!doc.text.applied) applyTextArt(); ui.tab = 'text'; buildTabs(); buildPanel(); openWall(); }, { keys: ['shift+e'], enabled: hasImg });
-command('type.variations', 'Variations…', () => { if (!doc.text.applied) applyTextArt(); ui.tab = 'text'; buildTabs(); buildPanel(); showVariations(); }, { enabled: hasImg });
+command('type.shuffle', 'Shuffle: lay the text out again', () => { if (!curText().applied) applyTextArt(); else shuffleLayer(); }, { keys: ['r'], enabled: hasImg });
+command('type.wall', 'Every style…', () => { if (!curText().applied) applyTextArt(); ui.tab = 'text'; buildTabs(); buildPanel(); openWall(); }, { keys: ['shift+e'], enabled: hasImg });
+command('type.variations', 'Variations…', () => { if (!curText().applied) applyTextArt(); ui.tab = 'text'; buildTabs(); buildPanel(); showVariations(); }, { enabled: hasImg });
 // Paper: what the art is printed on, so the letter colors fit it
 command('paper.settings', 'Paper and background…', () => openPaperSettings(), { enabled: hasImg });
 command('paper.transparent', 'Transparent background', () => setTransparent(!doc.out.transparent), { checked: () => !!doc.out.transparent, enabled: hasImg });
@@ -115,7 +144,7 @@ command('snap.on', 'Snapping', () => setSnap('on'), { keys: ['mod+;'], checked: 
 SNAP_KINDS.forEach(([k, t]) => command('snap.' + k, t, () => setSnap(k), { checked: () => !!prefs.snap[k], enabled: () => !!prefs.snap.on }));
 command('snap.gridSize', 'Grid size…', () => openSettings());
 // Tools (palette and keys; the rail on the left shows them too)
-[['hand', 'h'], ['zoom', 'z'], ['crop', 'c'], ['wand', 'w'], ['lasso', 'l'], ['brush', 'b'], ['liquify', 'y'], ['select', 'v'], ['shape', 'u'], ['text', 't'], ['pen', 'p'], ['pencil', 'n'], ['direct', 'a'], ['distort', 'shift+d']]
+[['hand', 'h'], ['zoom', 'z'], ['crop', 'c'], ['artboard', 'shift+c'], ['wand', 'w'], ['lasso', 'l'], ['brush', 'b'], ['liquify', 'y'], ['select', 'v'], ['shape', 'u'], ['text', 't'], ['pen', 'p'], ['pencil', 'n'], ['direct', 'a'], ['distort', 'shift+d']]
   .forEach(([id, k]) => { const t = TOOLS.find((x) => x.id === id); command('tool.' + id, 'Tool: ' + (t ? t.name.split(/[:.]/)[0] : id), () => setTool(id), { keys: [k], checked: () => ui.tool === id }); });
 // Plugins
 command('plugins.manage', 'Plugins…', () => openPlugins());
@@ -135,7 +164,7 @@ command('help.about', 'About SungFluence', () => openAbout());
 function dynamicCommands() {
   // made fresh each time, so removed plugins and renamed recipes disappear
   for (const id of Array.from(COMMANDS.keys())) if (/^(style|recipe|sample|export)\./.test(id)) COMMANDS.delete(id);
-  Object.entries(MODES).forEach(([k, m]) => command('style.' + k, (m.plugin ? 'Extra effect: ' : 'Style: ') + m.name, () => usePluginStyle(k), { checked: () => doc.text.applied && curLayer().mode === k, enabled: hasImg }));
+  Object.entries(MODES).forEach(([k, m]) => command('style.' + k, (m.plugin ? 'Extra effect: ' : 'Style: ') + m.name, () => usePluginStyle(k), { checked: () => curText().applied && curLayer().mode === k, enabled: hasImg }));
   RECIPES.forEach((r, i) => command('recipe.' + i, 'Recipe: ' + r.name, () => applyRecipe(r), { enabled: hasImg }));
   Object.keys(SAMPLES).forEach((k) => command('sample.' + k, 'Sample: ' + k, () => useSample(k)));
   EXPORTS.forEach((x) => { if (x.title) command('export.' + x.id, 'Export: ' + x.title, () => { if (!origImg) return; if (x.noWindow) x.run(); else openExport(x.id); }, { enabled: () => exporterReady(x) }); });
@@ -164,11 +193,13 @@ function menuSpec() {
       { label: 'Arrange', items: ['front', 'forward', 'backward', 'back'].map((h) => item('edit.arrange.' + h)) }] },
     { label: 'Object', items: [item('vector.toOutlines'), item('vector.toCenterlines'), SEP, item('vector.group'), item('vector.ungroup'), SEP,
       Object.assign(item('tool.distort'), { label: 'Distort…' }), item('vector.fillAll'), SEP, item('vector.wordsInShapes'), item('vector.alongLines')] },
-    { label: 'Image', items: [item('image.crop'), item('image.cropApply'), item('image.cropReset'), SEP, item('image.rotateLeft'), item('image.rotateRight'), item('image.flipH'), item('image.flipV'), item('image.canvas'), SEP,
-      item('image.removeBg'), item('image.removeSel'), item('image.keepSel'), item('image.invertSel'), item('image.restoreAll'), SEP, item('image.trace'), item('image.silhouette'), item('image.autoTone'), item('image.resetEffects')] },
-    { label: 'Layer', items: [{ head: 'Show' }, item('layer.show.text'), item('layer.show.lines'), item('layer.show.photo'), SEP, item('layer.up'), item('layer.down'), SEP,
+    { label: 'Image', items: [item('image.crop'), item('image.cropApply'), item('image.cropReset'), SEP, item('image.rotateLeft'), item('image.rotateRight'), item('image.flipH'), item('image.flipV'), item('image.canvas'), item('image.artboard'), item('image.fitBoard'), item('image.fitPicture'), item('image.fillPicture'), SEP,
+      item('image.removeBg'), item('image.removeSel'), item('image.keepSel'), item('image.invertSel'), item('image.restoreAll'), SEP, item('image.trace'), item('image.silhouette'), item('image.silTrace'), item('image.autoTone'), item('image.resetEffects')] },
+    { label: 'Layer', items: [{ label: 'New layer', items: [Object.assign(item('layer.add.text'), { label: 'Text art layer' }), Object.assign(item('layer.add.picture'), { label: 'Picture layer…' }), Object.assign(item('layer.add.vector'), { label: 'Vector layer' })] }, item('layer.duplicate'), item('layer.rename'), item('layer.delete'), SEP,
+      { head: 'Show' }, item('layer.show.text'), item('layer.show.lines'), item('layer.show.photo'), SEP, item('layer.up'), item('layer.down'), SEP,
+      { label: 'Mask', items: [item('layer.mask.add'), item('layer.mask.fromSel'), SEP, item('layer.mask.paint'), item('layer.mask.gradient'), item('layer.mask.showAll'), item('layer.mask.hideAll'), item('layer.mask.invert'), item('layer.mask.on'), item('layer.mask.delete')] }, SEP,
       item('layer.lock'), item('layer.addText'), item('layer.dupText'), SEP, item('lines.flipH'), item('lines.flipV'), item('type.flipH'), item('type.flipV')] },
-    { label: 'Text art', items: [item('type.apply'), item('type.shuffle'), item('type.variations'), item('type.wall'), SEP, item('type.flipH'), item('type.flipV'), { label: 'Mirror the writing', items: MIRROR_WRITING.map(([v]) => item('type.mirror.' + v)) }, SEP, item('paper.settings'), item('paper.transparent'), { label: 'Printed on', items: PRINTED_ON.map(([v]) => item('paper.printedOn.' + v)) }, SEP,
+    { label: 'Text art', items: [item('type.apply'), item('type.shuffle'), item('type.variations'), item('type.wall'), item('type.doubleExposure'), SEP, item('type.flipH'), item('type.flipV'), { label: 'Mirror the writing', items: MIRROR_WRITING.map(([v]) => item('type.mirror.' + v)) }, SEP, item('paper.settings'), item('paper.transparent'), { label: 'Printed on', items: PRINTED_ON.map(([v]) => item('paper.printedOn.' + v)) }, SEP,
       // one entry: the whole window first, with its shortcut, then each tab
       { label: 'Type toolbox', items: [Object.assign(item('type.toolbox'), { label: 'Open Type toolbox…' }), SEP].concat(TYPE_TABS.map(([k, name]) => Object.assign(item('type.toolbox.' + k), { label: name }))) }, SEP, { label: 'Style', items: styles }, { label: 'Recipes', items: RECIPES.map((r, i) => Object.assign(item('recipe.' + i), { label: r.name })) }] },
     { label: 'Effects', items: [{ label: 'Extra effects', items: extras.length ? extras : [{ head: 'None yet' }] }, SEP, item('plugins.manage'), item('plugins.load'), item('plugins.template')] },
@@ -178,7 +209,7 @@ function menuSpec() {
       { label: 'Show transparency as', items: TRANSP_SHOW.map(([v, t]) => Object.assign(item('view.transp.' + v), { label: t })) }, SEP,
       item('view.rulers'), { label: 'Ruler units', items: RULER_UNITS.map(([u, t]) => Object.assign(item('view.rulerUnit.' + u), { label: t })) }, item('view.newGuide'), item('view.guides'), item('view.lockGuides'), item('view.clearGuides'), SEP, item('view.grid'),
       { label: 'Snapping', items: snapMenuItems().concat([SEP, item('snap.gridSize')]) }] },
-    { label: 'Help', items: [item('help.help'), item('help.tutorial'), item('help.shortcuts'), item('help.palette'), SEP, item('help.feedback'), item('help.source'), SEP, item('help.credits'), item('help.about')] }
+    { label: 'Help', items: [item('help.help'), item('help.tutorial'), item('help.shortcuts'), item('help.palette'), SEP, item('help.feedback'), item('help.source'), item('help.updates'), SEP, item('help.credits'), item('help.about')] }
   ];
 }
 /* fill in labels, keys and states, so the page and the desktop app can draw the same menus */
@@ -189,14 +220,14 @@ function resolveMenu(items) {
     const c = COMMANDS.get(it.id);
     if (!c) return null;
     return { id: c.id, label: it.label || c.label.replace(/^(Style|Extra effect|Recipe|Sample|Export|Tool): /, ''), keys: c.keys[0] || c.hint || '',
-      enabled: c.enabled ? !!c.enabled() : true, checked: c.checked ? !!c.checked() : undefined };
+      enabled: c.enabled ? !!c.enabled() : true, checked: c.checked ? !!c.checked() : undefined, title: c.title ? c.title() : undefined, note: it.note, icon: it.icon };
   }).filter(Boolean);
 }
 function keyLabel(k) {
   if (!k) return '';
   const parts = k.split(/\+(?!$)/);
   const key = parts.pop(), mods = parts;
-  const name = key.length === 1 ? key.toUpperCase() : ({ delete: 'Delete', f1: 'F1' })[key] || key;
+  const name = key.length === 1 ? key.toUpperCase() : ({ delete: 'Delete', f1: 'F1', f2: 'F2', arrowup: '↑', arrowdown: '↓' })[key] || key;
   if (isMac) return mods.map((m) => ({ mod: '⌘', shift: '⇧', alt: '⌥' })[m]).join('') + name;
   return mods.map((m) => ({ mod: 'Ctrl', shift: 'Shift', alt: 'Alt' })[m]).sort((a, b) => (a === 'Ctrl' ? -1 : b === 'Ctrl' ? 1 : 0)).concat(name).join('+');
 }
@@ -234,7 +265,13 @@ function dropMenu(items, x, y, level) {
     if (it.head) { m.appendChild(el('div', 'menu-h', it.head)); return; }
     const b = el('button', 'mi'); b.type = 'button'; b.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
     if (it.checked !== undefined) b.setAttribute('aria-checked', String(it.checked));
-    b.append(el('span', 'ck', it.checked ? '✓' : ''), el('span', 'lb', it.label));
+    const lb = el('span', 'lb', it.label);
+    // a one-line hint under the label, in the page's own menus (the Add layer button)
+    if (it.note) lb.appendChild(el('small', 'mi-note', it.note));
+    const ck = el('span', 'ck' + (it.icon ? ' mi-ic' : ''), it.checked ? '✓' : '');
+    // a kind icon in the check column (the Add layer menu), matching the rows of the stack
+    if (it.icon) ck.innerHTML = it.icon;
+    b.append(ck, lb);
     if (it.items) {
       b.appendChild(el('span', 'kb', '›')); b.setAttribute('aria-haspopup', 'true');
       const openSub = () => { const r = b.getBoundingClientRect(); dropMenu(it.items, r.right - 4, r.top - 5, level + 1); };
@@ -242,6 +279,7 @@ function dropMenu(items, x, y, level) {
     } else {
       if (it.keys) b.appendChild(el('span', 'kb', keyLabel(it.keys)));
       b.disabled = it.enabled === false;
+      if (it.title) b.title = it.title;
       b.onmouseenter = () => { while (openDrop.length > level + 1) openDrop.pop().remove(); };
       b.onclick = () => runCommand(it.id);
     }

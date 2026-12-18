@@ -1,0 +1,146 @@
+{
+ "text>lines>photo mix": {
+  "art": "900x900:d44cfd2ab45517787a199913b3152a523a2d7d72",
+  "png": "1600x1600:1d66c0687beb357fc40b30b98569a5ca6a9f9d68"
+ },
+ "text>photo>lines mix": {
+  "art": "900x900:d44cfd2ab45517787a199913b3152a523a2d7d72",
+  "png": "1600x1600:1d66c0687beb357fc40b30b98569a5ca6a9f9d68"
+ },
+ "lines>text>photo mix": {
+  "art": "900x900:d44cfd2ab45517787a199913b3152a523a2d7d72",
+  "png": "1600x1600:1d66c0687beb357fc40b30b98569a5ca6a9f9d68"
+ },
+ "lines>photo>text mix": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "photo>text>lines mix": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "photo>lines>text mix": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "text>lines>photo text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "text>photo>lines text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "lines>text>photo text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "lines>photo>text text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "photo>text>lines text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "photo>lines>text text": {
+  "art": "900x900:490ba72f5b7db2ff9654f50f38960a47a6b4fb28",
+  "png": "1600x1600:1a591b02343692336b2e385d07fb46ea7bc4b04a"
+ },
+ "text>lines>photo photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "text>photo>lines photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "lines>text>photo photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "lines>photo>text photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "photo>text>lines photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "photo>lines>text photo": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "text>lines>photo blend": {
+  "art": "900x900:d44cfd2ab45517787a199913b3152a523a2d7d72",
+  "png": "1600x1600:1d66c0687beb357fc40b30b98569a5ca6a9f9d68"
+ },
+ "text>photo>lines blend": {
+  "art": "900x900:be05d2ae7005865045412bbbcdfa19a48f1262dc",
+  "png": "1600x1600:03c1bc41569c081bc9844c97388645c3d0173e56"
+ },
+ "lines>text>photo blend": {
+  "art": "900x900:af796130738b382fd5e989fc3941b2c804111681",
+  "png": "1600x1600:c02190e1dfde35cbcc83f4503d65250a6a3eaa45"
+ },
+ "lines>photo>text blend": {
+  "art": "900x900:70469506328d61780bfb4f5f043166815861ae2c",
+  "png": "1600x1600:3ca4f6b0623cbff1339b9d11550b950249474e9c"
+ },
+ "photo>text>lines blend": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "photo>lines>text blend": {
+  "art": "900x900:28dbc96f9092097691ced62314695c27ea2a9aaa",
+  "png": "1600x1600:4c692121296bc83a2229ca980919155477a1ca9b"
+ },
+ "text>lines>photo shapes": {
+  "art": "900x900:4c0fe7a6b8963c3c4233ecf7eb3af154f8be74e1",
+  "png": "1600x1600:da5a9ae5fe1a3e7ad9e1eb55774eff35cbe39094"
+ },
+ "text>photo>lines shapes": {
+  "art": "900x900:06843951500bfb2939daf6aa5cb3732be5a151c0",
+  "png": "1600x1600:8d8ea20e970b70fc8ee002140b0b7f3667c332f0"
+ },
+ "lines>text>photo shapes": {
+  "art": "900x900:71076d904fcb791171661c47c6ec0614a24060df",
+  "png": "1600x1600:63fbb9aaf07aa3e4d034efd9eee6f00f7a202931"
+ },
+ "lines>photo>text shapes": {
+  "art": "900x900:839ced706ad4fd9384c2bbb7f3d03f8493f89226",
+  "png": "1600x1600:4fde00234b1a6cc1e8d87495b1e26635524252ea"
+ },
+ "photo>text>lines shapes": {
+  "art": "900x900:77401c6df5e05acb4bd0f13660ab0c6250ee9216",
+  "png": "1600x1600:668d1bd6bbc63290d502ec3f581df1828e00865d"
+ },
+ "photo>lines>text shapes": {
+  "art": "900x900:77401c6df5e05acb4bd0f13660ab0c6250ee9216",
+  "png": "1600x1600:668d1bd6bbc63290d502ec3f581df1828e00865d"
+ },
+ "text>lines>photo removed": {
+  "art": "900x900:581c42c96f29050ad8689fac14afc9d902e2b78b",
+  "png": "1600x1600:49e268543f78f99809a060f0b7be00da1ea39872"
+ },
+ "text>photo>lines removed": {
+  "art": "900x900:50b6e1dcffd8dd6da48de4c0a13c2b0d9835c467",
+  "png": "1600x1600:e9199c66238e6a5d6f5a01fc03c0ee5d4068cae8"
+ },
+ "lines>text>photo removed": {
+  "art": "900x900:eb67724a261ac9929a063d6c9aa16b21af1e0e67",
+  "png": "1600x1600:4139e56504d17db2aff714f8bf385747ce56ad4c"
+ },
+ "lines>photo>text removed": {
+  "art": "900x900:2b176df8d08698d72b1afc398e1434f9f3ebf2aa",
+  "png": "1600x1600:bca2072e0a55216bd162564c3dfc71ca168862d0"
+ },
+ "photo>text>lines removed": {
+  "art": "900x900:0b2ce0fd7f30ae390cc3af122ce4d675880663a0",
+  "png": "1600x1600:8f1713c0d26297f2391282523850de5ab1c4b543"
+ },
+ "photo>lines>text removed": {
+  "art": "900x900:0b2ce0fd7f30ae390cc3af122ce4d675880663a0",
+  "png": "1600x1600:8f1713c0d26297f2391282523850de5ab1c4b543"
+ }
+}

@@ -237,13 +237,13 @@ function artUnder(p) {
     const sel = selectedObjs(), box = sel.length === 1 && !sel[0].locked ? sel[0] : pathSelBox();
     if (box && handlesOf(box, g, p.k).some((h) => near(h.ax, h.ay, 9))) return true;
     const [ix, iy] = toImg(p);
-    return !!(hitObject(ix, iy, 4 / p.k / imgScale(g)) || (doc.lines.visible && hitPath(p)));
+    return !!(hitObject(ix, iy, 4 / p.k / imgScale(g)) || (actVec().visible && hitPath(p)));
   }
   if (ui.tool === 'direct') {
     const at = (x, y) => { const q = img2art(x, y, g); return near(q[0], q[1], 8); };
     const sel = findPath(ui.selPath);
     if (sel && sel.nodes.some((n) => ((n.ox || n.oy) && at(n.x + n.ox, n.y + n.oy)) || ((n.ix || n.iy) && at(n.x + n.ix, n.y + n.iy)))) return true;
-    if (doc.lines.paths.some((q) => q.nodes.some((n) => at(n.x, n.y)))) return true;
+    if (actVec().paths.some((q) => q.nodes.some((n) => at(n.x, n.y)))) return true;
     return !!nearestPath(p, 7);
   }
   return false;

@@ -41,7 +41,7 @@ function describe(c, D) {
   if (c.type === 'range') return D.typedCtl(c) ? 'Slider, ' + c.min + ' to ' + c.max + ', or type up to ' + D.hardMaxOf(c) : 'Slider, ' + c.min + ' to ' + c.max;
   if (c.type === 'toggle') return 'On or off';
   if (c.type === 'angles') return 'Any of ' + (c.options || []).map((o) => o + '°').join(', ') + ', together';
-  if (c.type === 'seg' || c.type === 'select' || c.type === 'choice') return (c.options || []).map((o) => (Array.isArray(o) ? o[1] : o)).join(', ');
+  if (c.type === 'seg' || c.type === 'select' || c.type === 'choice') return (c.options || []).concat(Array.isArray(c.more) ? c.more : []).map((o) => (Array.isArray(o) ? o[1] : o)).join(', ');
   if (c.type === 'colormode') return c.options.map((o) => D.COLOR_LABEL[o] || o).join(', ');
   if (c.type === 'ramp') return Object.keys(D.RAMPS).concat('Custom').join(', ');
   if (c.type === 'text') return 'One line of text';
@@ -55,7 +55,7 @@ function shown(v, c, D) {
   if (v === undefined || v === null || v === '') return '';
   if (typeof v === 'boolean') return v ? 'On' : 'Off';
   if (c.type === 'colormode') return D.COLOR_LABEL[v] || v;
-  const opts = c.options && c.options.find((o) => Array.isArray(o) && String(o[0]) === String(v));
+  const opts = c.options && c.options.concat(Array.isArray(c.more) ? c.more : []).find((o) => Array.isArray(o) && String(o[0]) === String(v));
   if (opts) return opts[1];
   if (c.key === 'font') { const f = D.FONT_OPTS.find((o) => o[0] === v); return f ? f[1] : v; }
   if (typeof v === 'string' && v.length > 40) return v.slice(0, 37).replace(/\n/g, ' ') + '...';

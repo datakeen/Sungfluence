@@ -50,7 +50,7 @@ function typeApply(append) {
   const sep = t.kind === 'glyphs' ? '' : t.kind === 'list' ? '\n' : ' ';
   t.obj[t.key] = append && t.obj[t.key] ? t.obj[t.key] + sep + v : v;
   closeTypeBox(); buildPanel(); queueHistory();
-  if (doc.lines.paths.includes(t.obj)) linesChanged(); else scheduleText(0);
+  { const pl = pathLayerOf(t.obj); if (pl) linesChanged(pl); else scheduleText(0); }
   toast('Text updated', { label: 'Undo', fn: undo });
 }
 function copyType(text) {

@@ -395,3 +395,32 @@ img.gone { visibility: hidden; }
 .credits th { color: var(--ink); font-weight: 600; background: var(--paper-2); }
 .credits td { color: var(--ink-2); }
 .credits-bar .btn { margin-left: auto; }
+
+/* ---------- the guides in the footer of the home page ---------- */
+.foot-guides { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--line); }
+.foot-guides span { color: var(--ink-3); }
+
+/* ---------- short guide pages (pages/<name>.html, from site/guides) ---------- */
+.guide { max-width: 1040px; margin: 0 auto; padding: 32px var(--gut) 72px; }
+.guide h1 { font: 600 clamp(34px, 5vw, 56px)/1.06 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
+.guide .lead { margin-top: 16px; max-width: 40em; color: var(--ink-2); font-size: 18.5px; }
+.guide h2 { font: 600 clamp(24px, 3vw, 32px)/1.2 var(--serif); margin: 48px 0 6px; }
+.guide code { font: 400 .88em var(--mono); background: var(--paper-2); padding: 1px 5px; border-radius: 4px; }
+.pair { margin: 32px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 18px); }
+.pair > div { position: relative; border-radius: 16px; overflow: hidden; background: var(--paper-2); box-shadow: var(--shadow); }
+.pair img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.pair span { position: absolute; left: 10px; top: 10px; padding: 4px 9px; border-radius: 999px; background: rgba(12, 13, 16, .72); color: #f3efe6; font: 400 11.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.pair figcaption { grid-column: 1 / -1; color: var(--ink-3); font-size: 14.5px; }
+.howto { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; max-width: 46em; }
+.howto li { counter-increment: s; position: relative; padding: 12px 16px 12px 54px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 16.5px; line-height: 1.55; }
+.howto li::before { content: counter(s); position: absolute; left: 15px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 400 13px/1 var(--mono); color: var(--gold-ink); background: var(--gold-fill); }
+.howto b { color: var(--ink); font-weight: 600; }
+.guide .ticks { max-width: 46em; margin-top: 18px; }
+.guide .cta { margin: 44px 0 14px; }
+.guide-note { color: var(--ink-2); max-width: 46em; }
+.guide-note a { color: var(--gold); }
+.guide-more ul { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.guide-more a { display: block; height: 100%; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); text-decoration: none; font-weight: 600; transition: border-color .2s, background-color .2s; }
+.guide-more a:hover { border-color: var(--gold-fill); background: var(--card); }
+@media (max-width: 700px) { .guide-more ul { grid-template-columns: 1fr; } .pair span { font-size: 10.5px; left: 7px; top: 7px; } }
+@media (max-width: 560px) { .guide .cta .btn { flex: 1 1 100%; } }

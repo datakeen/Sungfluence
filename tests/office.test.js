@@ -107,6 +107,20 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
   check(letters.g.greys === letters.g.colored && letters.g.colored > 4, 'grey by tone really is grey (' + letters.g.colored + ' shades)');
   check(letters.m.blueish > 3 && letters.m.greys < letters.m.colored, 'one ink by tone runs from the paper to the ink you picked (' + letters.m.blueish + ' shades of it)');
 
+  // Invert with the letters in order: the letters sit on the paper and have no color of their own there. Word keeps
+  // its own text color for them, and Excel sets them in grey by tone, so they never take the paper color and vanish.
+  const inv = await A(async () => {
+    const S = window.__sungfluence, C = window.Sungfluence, JSZip = window.JSZip;
+    const o = C.render(S.thumbSource(), S.sceneFor(S.activeLayers(), 0.4));
+    const G = C.textGrid(o, 60, { aspect: 1, chars: 'az', blank: true, invert: true });
+    const part = async (blob, name) => (await JSZip.loadAsync(await blob.arrayBuffer())).file(name).async('string');
+    const docx = await part(await S.docxFor(G, { color: true, page: 'a4' }), 'word/document.xml');
+    const styles = await part(await S.xlsxText(G, { tint: 'true', shades: 64, cell: 10 }), 'xl/styles.xml');
+    const inks = [...new Set((styles.match(/<color rgb="FF([0-9A-F]{6})"\/>/g) || []).map((m) => m.slice(14, 20)))];
+    return { letters: G.grid.flat().filter((q) => q.ch.trim()).length, wcolor: (docx.match(/<w:color /g) || []).length, inks: inks.length, grey: inks.every((h) => h.slice(0, 2) === h.slice(2, 4) && h.slice(2, 4) === h.slice(4)) };
+  });
+  check(inv.letters > 0 && !inv.wcolor && inv.inks > 0 && inv.grey, 'Invert with the letters in order: Word keeps its own text color and Excel sets the letters in grey (' + inv.letters + ' letters, ' + inv.wcolor + ' Word colors, ' + inv.inks + ' Excel greys)');
+
   // the paper color reaches the text grid, so a light paper does not come out inverted
   const papers = await A(async () => {
     const S = window.__sungfluence, C = window.Sungfluence;

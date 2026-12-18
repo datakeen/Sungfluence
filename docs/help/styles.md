@@ -13,7 +13,7 @@ Your words packed inside a shape, biggest first, so the outline of the shape sti
 | Setting | Choices | Starts at |
 | --- | --- | --- |
 | Words | Text, several lines | family love home together care heart ... |
-| Shape | Photo, Detailed parts of the photo, Cutout, Word, Heart, Circle, Star, Vector shapes | Photo |
+| Shape | Photo, Subject, Word, Heart, Detailed parts of the photo, Cutout, Circle, Star, Vector shapes | Photo |
 | Shape word or words. Press Enter for a new line. | Text, several lines | LOVE |
 | Photo threshold | Slider, 0.05 to 0.95 | 0.45 |
 | Swap the shape and the space around it | On or off | Off |
@@ -22,7 +22,8 @@ Your words packed inside a shape, biggest first, so the outline of the shape sti
 | Turn each word | Any of -90°, -45°, 0°, 45°, 90°, 180°, together | 0 |
 | Overall turn | Slider, -180 to 180 | 0 |
 | Tilt at random | Slider, 0 to 90 | 0 |
-| Bigger words | Everywhere the same, Toward the middle, Toward the edge, On the dark parts, On the light parts | Toward the middle |
+| Bigger words | Everywhere the same, Toward the middle, Toward the edge, On the dark parts, On the light parts, Toward the middle and the strong tones | Toward the middle |
+| Share of the shape | Slider, 0 to 1 | 0.5 |
 | How strongly | Slider, 0 to 1 | 0.8 |
 | Color | Photo, Ink, Tone, Duotone, Palette | Photo |
 | Typeface | Inter, Oswald, Playfair, JetBrains Mono, Special Elite, Naskh (Arabic, Urdu), Nastaliq (Urdu) | Inter |
@@ -31,6 +32,9 @@ Your words packed inside a shape, biggest first, so the outline of the shape sti
 
 | Setting | Choices | Starts at |
 | --- | --- | --- |
+| Outline around each word | Slider, 0 to 8, or type up to 40 | 0 |
+| Outline color | From each word, One color | From each word |
+| Word outline | A color |  |
 | Shape outline | Slider, 0 to 24, or type up to 120 | 0 |
 | Outline color | A color | #111113 |
 | Smooth the shape | Slider, 0 to 10 | 6 |
@@ -418,7 +422,7 @@ Mirror the writing turns the writing of the layer around, then lays the art out 
 | Angles | Any of -90°, -45°, 0°, 45°, 90°, 180°, together | 0 |
 | Overall turn | Slider, -180 to 180 | 0 |
 | Tilt at random | Slider, 0 to 90 | 0 |
-| Break lines and words into single letters first | On or off | Off |
+| What turns | Pieces, Letters, Words, Lines | Pieces |
 
 ### Finish
 

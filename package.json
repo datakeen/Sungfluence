@@ -1,7 +1,7 @@
 {
   "name": "sungfluence",
   "productName": "SungFluence",
-  "version": "3.4.1",
+  "version": "4.0.0",
   "description": "A small design studio that turns images into art made of letters: word portraits, text along lines, ASCII, Braille, calligrams, plus photo, vector and text tools.",
   "main": "main.js",
   "author": {
@@ -26,7 +26,7 @@
     "prestart": "node scripts/build.js",
     "start": "electron .",
     "web": "npx --yes http-server src -p 8080 -c-1",
-    "test": "node tests/notices.test.js && node tests/regression.test.js && node tests/plugins.test.js && node tests/studio.test.js && node tests/effects.test.js && node tests/commands.test.js && node tests/export.test.js && node tests/output.test.js && node tests/motion.test.js && node tests/type.test.js && node tests/cloud.test.js && node tests/turn.test.js && node tests/marks.test.js && node tests/words.test.js && node tests/wall.test.js && node tests/flip.test.js && node tests/office.test.js && node tests/size.test.js && node tests/styles.test.js && node tests/photo.test.js && node tests/snap.test.js && node tests/vector.test.js && node tests/paper.test.js && node tests/fill.test.js && node tests/firstlook.test.js && node tests/mirror.test.js && node tests/shared.test.js && node tests/panel.test.js && node tests/firstpick.test.js && node tests/flagship.test.js && node tests/cloudgrid.test.js && node tests/rulers.test.js && node tests/checkup.test.js && node tests/transparency.test.js && node tests/site.test.js && node tests/artboard.test.js",
+    "test": "node tests/notices.test.js && node tests/regression.test.js && node tests/plugins.test.js && node tests/studio.test.js && node tests/effects.test.js && node tests/commands.test.js && node tests/export.test.js && node tests/output.test.js && node tests/motion.test.js && node tests/type.test.js && node tests/cloud.test.js && node tests/cloudline.test.js && node tests/turn.test.js && node tests/marks.test.js && node tests/words.test.js && node tests/wall.test.js && node tests/flip.test.js && node tests/office.test.js && node tests/size.test.js && node tests/styles.test.js && node tests/photo.test.js && node tests/snap.test.js && node tests/vector.test.js && node tests/paper.test.js && node tests/fill.test.js && node tests/firstlook.test.js && node tests/mirror.test.js && node tests/shared.test.js && node tests/panel.test.js && node tests/firstpick.test.js && node tests/firstrun.test.js && node tests/flagship.test.js && node tests/cloudgrid.test.js && node tests/rulers.test.js && node tests/checkup.test.js && node tests/transparency.test.js && node tests/site.test.js && node tests/artboard.test.js && node tests/exportplus.test.js && node tests/stack.test.js && node tests/picture.test.js && node tests/textlayers.test.js && node tests/pdflayers.test.js && node tests/eps.test.js && node tests/layermask.test.js && node tests/doublex.test.js && node tests/twins.test.js && node tests/colorrun.test.js && node tests/narrow.test.js && node tests/phototools.test.js && node tests/updates.test.js",
     "predist": "node scripts/build.js",
     "dist": "electron-builder --publish never",
     "dist:linux": "electron-builder --linux --publish never",

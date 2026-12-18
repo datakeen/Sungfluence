@@ -62,3 +62,14 @@ GitHub builds the installers for Windows, macOS and Linux (about 15 minutes) and
 2. Click **Publish release**.
 3. The website and the web app update by themselves after the push to `main` (**Actions → Web app**). The website shows the version from `package.json`.
 4. On SourceForge, upload the installers (or let it mirror the GitHub release). Upload `docs/downloads/README.md` into the same folder: SourceForge shows it under the file list. Update the summary if needed.
+5. Tell the desktop app that the version is out. Do this only after the installers are on SourceForge. In `site/released.txt`, write the new version number, for example `3.2.0`, then commit and push:
+
+   ```bash
+   git commit -am "Announce 3.2.0"
+   ```
+
+   ```bash
+   git push
+   ```
+
+   The website then publishes `version.json`, and desktop apps with update checks on show a note about the new version. Until this step, they see nothing new. `scripts/site.js` skips the file when the version has no dated heading in `CHANGELOG.md`.
